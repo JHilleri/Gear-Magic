@@ -75,7 +75,7 @@ try {
   const initial = await evaluate('window.__characterStudio.state');
   const { HAIR_STYLES, BEARDS, HAIR_COLORS, SKIN_TONES, EYE_COLORS } = await evaluate(`(async()=>{const m=await import('/src/data/appearance.ts');return {HAIR_STYLES:m.HAIR_STYLES,BEARDS:m.BEARDS,HAIR_COLORS:m.HAIR_COLORS,SKIN_TONES:m.SKIN_TONES,EYE_COLORS:m.EYE_COLORS}})()`);
   for (const gender of ['male', 'female']) {
-    const base = { ...initial, gender, look: { ...initial.look, hair: gender === 'male' ? 'swept' : 'braid', beard: gender === 'male' ? 'short' : 'none', face: 0, skin: 'warm' } };
+    const base = { ...initial, gender, look: { ...initial.look, hair: gender === 'male' ? 'swept' : 'wavy', beard: gender === 'male' ? 'short' : 'none', face: 0, skin: 'warm' } };
     for (const [armor, suffix] of [[null, 'commoner'], ['tunic', 'padded'], ['leather', 'light'], ['plate', 'heavy'], ['robe', 'robe']]) {
       const draft = { ...base, equipment: { ...base.equipment, body: armor } };
       const stats = await set(draft, `${gender}-${suffix}`, 'full', true);
@@ -91,7 +91,7 @@ try {
     for (const hair of HAIR_STYLES.filter((h) => h.genders.includes(gender))) await set({ ...base, look: { ...base.look, hair: hair.id } }, `${gender}-hair-${hair.id}`);
     if (gender === 'male') for (const beard of BEARDS) await set({ ...base, look: { ...base.look, beard: beard.id } }, `beard-${beard.id}`);
   }
-  const portrait = { ...initial, look: { ...initial.look, face: 0, hair: 'bun' }, equipment: { main: null, off: null, body: null, trinket: null, mount: null } };
+  const portrait = { ...initial, look: { ...initial.look, face: 0, hair: 'bob' }, equipment: { main: null, off: null, body: null, trinket: null, mount: null } };
   for (const tone of SKIN_TONES) await set({ ...portrait, look: { ...portrait.look, skin: tone.id } }, `skin-${tone.id}`, 'face', true);
   for (const color of HAIR_COLORS) await set({ ...initial, look: { ...initial.look, hairColor: color.id } }, `hair-color-${color.id}`);
   for (const color of EYE_COLORS) await set({ ...initial, look: { ...initial.look, eyes: color.id } }, `eyes-${color.id}`);

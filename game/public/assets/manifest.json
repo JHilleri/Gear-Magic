@@ -8,29 +8,31 @@
     "eyes": [
      {
       "center": [
-       -0.016552,
-       0.941684,
-       0.044045
+       -0.013855,
+       0.938822,
+       0.040037
       ],
-      "radius": 0.009102,
-      "irisRadius": 0.002653,
+      "radius": 0.010114,
+      "irisRadius": 0.002783,
       "aperture": [
-       0.006169,
-       0.002023
-      ]
+       0.006473,
+       0.002276
+      ],
+      "socket": true
      },
      {
       "center": [
-       0.016823,
-       0.941684,
-       0.042846
+       0.01384,
+       0.938822,
+       0.039954
       ],
       "radius": 0.010114,
-      "irisRadius": 0.002653,
+      "irisRadius": 0.002783,
       "aperture": [
-       0.006169,
-       0.002023
-      ]
+       0.006473,
+       0.002276
+      ],
+      "socket": true
      }
     ],
     "hairPrefix": "unified_f_"
@@ -244,29 +246,31 @@
     "eyes": [
      {
       "center": [
-       -0.017147,
-       0.936594,
-       0.075595
+       -0.012948,
+       0.94321,
+       0.078253
       ],
       "radius": 0.010628,
-      "irisRadius": 0.002788,
+      "irisRadius": 0.002925,
       "aperture": [
-       0.006483,
-       0.002126
-      ]
+       0.006802,
+       0.002391
+      ],
+      "socket": true
      },
      {
       "center": [
-       0.017926,
-       0.936594,
-       0.075482
+       0.013077,
+       0.94321,
+       0.07819
       ],
       "radius": 0.010628,
-      "irisRadius": 0.002788,
+      "irisRadius": 0.002925,
       "aperture": [
-       0.006483,
-       0.002126
-      ]
+       0.006802,
+       0.002391
+      ],
+      "socket": true
      }
     ],
     "hairPrefix": "unified_m_"
@@ -757,17 +761,11 @@
   "hair_tail": {
    "file": "models/hair/hair_tail.glb"
   },
+  "hair_wavy": {
+   "file": "models/hair/hair_wavy.glb"
+  },
   "unified_f_bob": {
    "file": "models/hair/unified_f_bob.glb"
-  },
-  "unified_f_braid": {
-   "file": "models/hair/unified_f_braid.glb"
-  },
-  "unified_f_bun": {
-   "file": "models/hair/unified_f_bun.glb"
-  },
-  "unified_f_crop": {
-   "file": "models/hair/unified_f_crop.glb"
   },
   "unified_f_curly": {
    "file": "models/hair/unified_f_curly.glb"
@@ -778,18 +776,6 @@
   "unified_f_pixie": {
    "file": "models/hair/unified_f_pixie.glb"
   },
-  "unified_f_ponytail": {
-   "file": "models/hair/unified_f_ponytail.glb"
-  },
-  "unified_f_short": {
-   "file": "models/hair/unified_f_short.glb"
-  },
-  "unified_f_swept": {
-   "file": "models/hair/unified_f_swept.glb"
-  },
-  "unified_f_tail": {
-   "file": "models/hair/unified_f_tail.glb"
-  },
   "unified_f_wavy": {
    "file": "models/hair/unified_f_wavy.glb"
   },
@@ -799,38 +785,17 @@
   "unified_m_beard_goatee": {
    "file": "models/hair/unified_m_beard_goatee.glb"
   },
-  "unified_m_beard_long": {
-   "file": "models/hair/unified_m_beard_long.glb"
-  },
   "unified_m_beard_moustache": {
    "file": "models/hair/unified_m_beard_moustache.glb"
   },
   "unified_m_beard_short": {
    "file": "models/hair/unified_m_beard_short.glb"
   },
-  "unified_m_bob": {
-   "file": "models/hair/unified_m_bob.glb"
-  },
-  "unified_m_braid": {
-   "file": "models/hair/unified_m_braid.glb"
-  },
-  "unified_m_bun": {
-   "file": "models/hair/unified_m_bun.glb"
-  },
   "unified_m_crop": {
    "file": "models/hair/unified_m_crop.glb"
   },
   "unified_m_curly": {
    "file": "models/hair/unified_m_curly.glb"
-  },
-  "unified_m_long": {
-   "file": "models/hair/unified_m_long.glb"
-  },
-  "unified_m_pixie": {
-   "file": "models/hair/unified_m_pixie.glb"
-  },
-  "unified_m_ponytail": {
-   "file": "models/hair/unified_m_ponytail.glb"
   },
   "unified_m_short": {
    "file": "models/hair/unified_m_short.glb"

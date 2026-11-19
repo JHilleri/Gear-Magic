@@ -49,7 +49,7 @@ export interface NeckRing { cx: number; cz: number; rx: number; rz: number; skin
 /** Continuous body/head assets. Coordinates are in the body's bind space, Y up, +Z forward. */
 export interface UnifiedBodyMeta {
   version: 2;
-  eyes: { center: [number, number, number]; radius: number; irisRadius?: number; aperture?: [number, number] }[];
+  eyes: { center: [number, number, number]; radius: number; irisRadius?: number; aperture?: [number, number]; /** The lid edge is turned inward behind the globe (grafted faces). */ socket?: boolean }[];
   /** Texture's reference skin albedo in sRGB; omitted for neutral detail modulation. */
   skin?: [number, number, number];
   hairPrefix?: string;

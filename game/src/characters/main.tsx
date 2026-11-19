@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { Appearance, BodyShape, Equipment, Gender, ItemId, ShapeKey } from '../core/types';
-import { BEARDS, EYE_COLORS, FACES, HAIR_COLORS, NAME_MAX, SHAPE_PRESETS, SHAPE_SLIDERS, SKIN_TONES, cleanShape, fitAppearance, hairStylesFor, rollAppearance } from '../data/appearance';
+import { BEARD_CHOICES, EYE_COLORS, FACES, HAIR_COLORS, NAME_MAX, SHAPE_PRESETS, SHAPE_SLIDERS, SKIN_TONES, cleanShape, fitAppearance, hairStylesFor, rollAppearance } from '../data/appearance';
 import { ITEMS } from '../data/items';
 import { assetBase } from '../render/assets';
 import { CHARACTER_STORAGE_KEY, INITIAL_CHARACTER, LOADOUTS, parseCharacterDraft, withEquipment, type CharacterDraft } from './state';
@@ -145,7 +145,7 @@ function App() {
         <Section title="Hair" eyebrow={`${hairStylesFor(draft.gender).length} styles`}>
           <div class="choice-grid hair">{hairStylesFor(draft.gender).map((h) => <button type="button" class={`choice ${draft.look.hair === h.id ? 'selected' : ''}`} aria-pressed={draft.look.hair === h.id} onClick={() => setLook({ hair: h.id })}>{h.name}</button>)}</div>
           <Swatches label="Hair color" colors={HAIR_COLORS} value={draft.look.hairColor} onChange={(hairColor) => setLook({ hairColor })} />
-          {draft.gender === 'male' && <label class="select-label"><span>Facial hair</span><select aria-label="Facial hair" value={draft.look.beard} onChange={(e) => setLook({ beard: e.currentTarget.value as Appearance['beard'] })}>{BEARDS.map((b) => <option value={b.id}>{b.name}</option>)}</select></label>}
+          {draft.gender === 'male' && <label class="select-label"><span>Facial hair</span><select aria-label="Facial hair" value={draft.look.beard} onChange={(e) => setLook({ beard: e.currentTarget.value as Appearance['beard'] })}>{BEARD_CHOICES.map((b) => <option value={b.id}>{b.name}</option>)}</select></label>}
         </Section>
         <Section title="Body" eyebrow="Proportions">
           <div class="loadouts shape-presets">{SHAPE_PRESETS.map((p) => { const on = JSON.stringify(cleanShape(p.shape[draft.gender]) ?? {}) === currentShape; return <button type="button" key={p.id} class={on ? 'selected' : ''} aria-pressed={on} onClick={() => setShape(p.shape[draft.gender])}>{p.name}</button>; })}</div>

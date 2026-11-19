@@ -35,13 +35,20 @@ def body_surface(path):
         if obj.type == 'ARMATURE': obj.data.pose_position = 'REST'
     bpy.context.view_layer.update()
     points, faces = [], []
+    shapes = {}
     for obj in bpy.context.scene.objects:
         # skinned surfaces only: the importer also adds a unit icosphere as the bones' display shape
         if obj.type != 'MESH' or not obj.vertex_groups or obj.name.lower().startswith(('brow', 'eye')): continue
         offset = len(points)
         points.extend([obj.matrix_world @ v.co for v in obj.data.vertices])
         faces.extend([tuple(offset + i for i in face.vertices) for face in obj.data.polygons])
-    return BVHTree.FromPolygons(points, faces)
+        # the body's face variants (face_1, face_2), as a displacement per vertex
+        if obj.data.shape_keys:
+            turn = obj.matrix_world.to_3x3()
+            basis = obj.data.shape_keys.key_blocks[0].data
+            for key in obj.data.shape_keys.key_blocks[1:]:
+                shapes[key.name] = {offset + i: turn @ (d.co - basis[i].co) for i, d in enumerate(key.data) if (d.co - basis[i].co).length > 1e-7}
+    return BVHTree.FromPolygons(points, faces), points, shapes
 
 
 def main():
@@ -53,25 +60,36 @@ def main():
     p.add_argument('--up', type=float, default=0.0, help='raise, in skull depths')
     p.add_argument('--forward', type=float, default=0.0, help='move forward, in skull depths')
     p.add_argument('--clear', type=float, default=.003, help='least distance kept from the body')
+    p.add_argument('--kind', choices=('hair', 'beard'), default='hair', help='a beard sits on the face and throat: nothing is cut or slid at the shoulders')
     a = p.parse_args(sys.argv[sys.argv.index('--') + 1:])
     head = json.loads(a.body.with_suffix('.meta.json').read_text())['head']
     depth = float(head['depth'])
     C.reset_scene()
-    tree = body_surface(a.body)
+    tree, skin, shapes = body_surface(a.body)
     for obj in list(bpy.context.scene.objects): bpy.data.objects.remove(obj, do_unlink=True)
     hair = C.import_joined_mesh(str(a.piece.resolve()), name=f'Hair_{a.style}')
     v = C.verts_np(hair)
     # Head frame after import: x across, -y forward, z up, origin at the crown above the occiput.
     origin = np.array([head['x'], -head['z'] - a.forward * depth, head['y'] + a.up * depth])
     v = origin + v * depth * a.scale
+    if a.kind == 'beard':
+        # A long beard hangs in front of a chest it was not modelled on. Where it would be inside
+        # the body below the chin, it is slid forward to just clear the skin: pressing each vertex
+        # onto the nearest skin instead would flatten the locks into shards.
+        chin = head['y'] - depth * 1.25
+        for i, co in enumerate(v):
+            if co[2] > chin: continue
+            hit = tree.ray_cast(Vector((co[0], -1, co[2])), Vector((0, 1, 0)))[0]
+            if hit is not None and co[1] > hit.y - a.clear * 2: v[i][1] = hit.y - a.clear * 2
     # Below the jaw the wig hangs over a body it was not modelled on. Projecting those vertices
     # onto the skin would plaster the locks flat, so each lock is slid instead: what hangs behind
     # the body moves back until it clears the back, what hangs in front moves forward, and the
     # amount varies smoothly across the piece so the waves keep their shape.
-    jaw = head['y'] - depth * 1.25
+    jaw = head['y'] - depth * 1.25 if a.kind == 'hair' else -1.0      # a beard is seated on the skin all the way down
     # Side and front locks that would end inside the shoulders are cut where they meet the body:
     # hair rests on a shoulder, it does not pass through it. What hangs behind is kept and slid.
-    neck_y = tree.ray_cast(Vector((head['x'], 1, jaw)), Vector((0, -1, 0)))[0].y - depth * .25
+    back = tree.ray_cast(Vector((head['x'], 1, jaw)), Vector((0, -1, 0)))[0] if a.kind == 'hair' else None
+    neck_y = back.y - depth * .25 if back else 1e9      # (a beard: no neck line, and nothing below the unused jaw)
     sunk = np.zeros(len(v), bool)
     for i, co in enumerate(v):
         if co[2] > jaw or co[1] > neck_y: continue
@@ -124,13 +142,18 @@ def main():
     v[:, 1] += shift
     slid = int((shift > 1e-4).sum())
     # On the skull itself the wig is seated on the scalp: closest point, along the normal.
-    moved = 0; flat = np.zeros(len(v), bool)
+    moved = 0; flat = np.zeros(len(v), bool); deep = np.zeros(len(v), bool)
     for _ in range(3):
         for i, co in enumerate(v):
             loc, normal, _, dist = tree.find_nearest(Vector(co))
             if loc is None or abs(loc.x) > .095: continue          # the T-pose arms are not where arms rest
             signed = (Vector(co) - loc).dot(normal)
+            if a.kind == 'beard' and co[2] <= head['y'] - depth * 1.25: continue    # slid above, not pressed
             if signed < a.clear and (co[2] > jaw or signed < 0):
+                # A lock that was well inside the head (it ran through an ear, or the piece sits
+                # lower on this head than on the one it was made for) would be pressed flat onto
+                # the skin as a shard: mark it for removal instead.
+                if a.kind == 'hair' and signed < -.007: deep[i] = True
                 v[i] = np.array(loc + normal * a.clear); moved += 1
                 flat[i] = co[2] <= jaw
     # Vertices clear of the scalp do not make their triangles clear of it: a flat triangle can cut
@@ -142,13 +165,21 @@ def main():
             ids = list(face.vertices)
             mid = Vector(v[ids].mean(0))
             if mid.z <= jaw: continue
+            if a.kind == 'beard' and mid.z <= head['y'] - depth * 1.25: continue
             loc, normal, _, dist = tree.find_nearest(mid)
             if loc is None: continue
             short = a.clear - (mid - loc).dot(normal)
             if short > 0:
                 v[ids] += np.array(normal) * (short + .0005); lifted += 1
         if not lifted: break
+    # ...and the vertices once more, since lifting a triangle moves its corners along one normal only
+    for i, co in enumerate(v):
+        if co[2] <= jaw: continue
+        loc, normal, _, dist = tree.find_nearest(Vector(co))
+        if loc is not None and abs(loc.x) <= .095 and (Vector(co) - loc).dot(normal) < a.clear * .5:
+            v[i] = np.array(loc + normal * a.clear)
     # Whatever still had to be pressed onto the skin below the jaw is a flattened shard: drop it.
+    flat |= deep
     if flat.any():
         import bmesh
         C.set_verts_np(hair, v)
@@ -160,6 +191,11 @@ def main():
     C.set_verts_np(hair, v)
     # Loose crumbs left by the cuts.
     import bmesh
+    # Last of all, nothing may be left under the skin (a beard's tip tucked under the chin, say).
+    for i, co in enumerate(v):
+        loc, normal, _, dist = tree.find_nearest(Vector(co))
+        if loc is not None and abs(loc.x) <= .095 and dist < .02 and (Vector(co) - loc).dot(normal) < 0:
+            v[i] = np.array(loc + normal * min(a.clear, .0012))
     C.set_verts_np(hair, v)
     bm = bmesh.new(); bm.from_mesh(hair.data); bm.faces.ensure_lookup_table()
     seen = set(); crumbs = []
@@ -186,6 +222,24 @@ def main():
         slot.material.use_backface_culling = False
         shader = slot.material.node_tree.nodes.get('Principled BSDF')
         if shader: shader.inputs['Roughness'].default_value = .78; shader.inputs['Metallic'].default_value = 0
+    # The body's face variants move the jaw and cheeks under the piece: give the piece the same
+    # variants, each vertex taking the displacement of the skin nearest to it, fading out over the
+    # distance a lock stands off the head.
+    if shapes:
+        from mathutils.kdtree import KDTree
+        near = KDTree(len(skin))
+        for i, q in enumerate(skin): near.insert(q, i)
+        near.balance()
+        v = C.verts_np(hair)
+        hair.shape_key_add(name='Basis', from_mix=False)
+        for name, delta in shapes.items():
+            key = hair.shape_key_add(name=name, from_mix=False); key.value = 0
+            for i, co in enumerate(v):
+                hits = near.find_n(Vector(co), 4)
+                total = sum(1 / max(d, 1e-4) for _, _, d in hits)
+                move = sum((delta.get(j, Vector()) * (1 / max(d, 1e-4)) for _, j, d in hits), Vector()) / total
+                fade = max(0.0, min(1.0, 1 - (hits[0][2] - .012) / .025))
+                key.data[i].co = Vector(co) + move * fade
     root = bpy.data.objects.new('Groom', None); bpy.context.collection.objects.link(root)
     hair.parent = root
     bpy.context.view_layer.update()

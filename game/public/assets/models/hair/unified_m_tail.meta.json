@@ -1,34 +1,41 @@
 {
  "sourceBody": "human_m_base.glb",
- "sourceSha256": "093e857424ec7359c7b49d82dd27cb1577cb58e5d1a3eb86e2e7a741e317bf31",
+ "sourceSha256": "80b090b72f232ed3fe82b0dc4c929ada49c841c2d9167a06b9bbf0baf48df58e",
  "space": "model-bind",
  "head": {
   "x": 0.00038960017263889313,
   "y": 0.9999918937683105,
   "z": -0.010020292364060879,
-  "depth": 0.10628298576921225
+  "depth": 0.10628298576921225,
+  "eye_z": 0.9428382181709166
  },
  "style": "tail",
- "triangles": 6288,
+ "triangles": 4998,
  "boundsBlender": [
   [
-   -0.052558,
-   0.049131
+   -0.047792,
+   0.047983
   ],
   [
-   -0.098022,
-   0.045695
+   -0.095482,
+   0.071065
   ],
   [
-   0.867946,
-   1.005007
+   0.815895,
+   1.009489
   ]
  ],
- "dynamicNodes": [
-  "swing_tail"
- ],
+ "dynamicNodes": [],
+ "generated": {
+  "piece": "hair_tail.glb",
+  "scale": 1.0,
+  "up": 0.0,
+  "forward": 0.0,
+  "moved": 628,
+  "slid": 1195
+ },
  "scalpClearance": {
-  "min": 0.0005,
-  "max": 0.005288
+  "min": 0.000283,
+  "max": 0.019991
  }
 }

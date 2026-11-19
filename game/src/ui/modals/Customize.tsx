@@ -5,7 +5,7 @@ import { useState } from 'preact/hooks';
 import { CHARACTER_STORAGE_KEY, parseCharacterDraft } from '../../characters/state';
 import type { Appearance, BodyVariant, Gender, Unit } from '../../core/types';
 import {
-  BEARDS, EYE_COLORS, FACES, HAIR_COLORS, NAME_MAX, SKIN_TONES, describeAppearance, fitAppearance, hairStylesFor, rollAppearance,
+  BEARD_CHOICES, EYE_COLORS, FACES, HAIR_COLORS, NAME_MAX, SKIN_TONES, describeAppearance, fitAppearance, hairStylesFor, rollAppearance,
   SHAPE_PRESETS, cleanShape,
 } from '../../data/appearance';
 import { FACTIONS } from '../../data/factions';
@@ -195,7 +195,7 @@ export function CustomizeModal() {
           </Row>
           <Row label="Beard" note={d.gender === 'female' ? 'men only' : undefined}>
             <div class="cz-chips">
-              {BEARDS.map((b) => (
+              {BEARD_CHOICES.map((b) => (
                 <button type="button" key={b.id} disabled={d.gender === 'female'} class={cls('cz-chip', d.look.beard === b.id && 'on')}
                   onClick={() => setLook({ beard: b.id })}>{b.name}</button>
               ))}

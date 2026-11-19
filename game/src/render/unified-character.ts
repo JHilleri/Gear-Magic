@@ -1,7 +1,7 @@
 // Continuous human mesh + fitted layers. No head replacement, neck discard or painted iris shaders.
 import * as THREE from 'three';
 import type { Appearance, Gender, ItemId } from '../core/types';
-import { eyeColorDef, hairColorDef, skinToneDef } from '../data/appearance';
+import { eyeColorDef, hairColorDef, skinToneDef, wornBeard, wornHair } from '../data/appearance';
 import type { AssetLibrary, AssetManifest, UnifiedBodyMeta } from './types';
 import { applyBodyShape } from './body-shape';
 
@@ -212,18 +212,11 @@ export function dressUnifiedCharacter(
     material.metalness = 0; material.roughness = .73; material.envMapIntensity = .25;
     material.emissive?.set(0); material.emissiveIntensity = 0;
   });
-  model.traverse((node) => {
-    const mesh = node as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
-    for (const [name, index] of Object.entries(mesh.morphTargetDictionary)) {
-      if (/^face_[12]$/.test(name)) mesh.morphTargetInfluences[index] = Number(name === `face_${look.face}`);
-    }
-  });
   const eyes = makeEyes(meta, look, state);
   const eyeHolder = attachInBindSpace(model, eyes);
   if (eyeHolder) state.attachments.push(eyeHolder);
-  const hairKeys = look.hair === 'bald' ? [] : [`${meta.hairPrefix ?? `unified_${g}_`}${look.hair}`];
-  if (look.beard !== 'none') hairKeys.push(`unified_${g}_beard_${look.beard}`);
+  const hairKeys = look.hair === 'bald' ? [] : [`${meta.hairPrefix ?? `unified_${g}_`}${wornHair(look.hair)}`];
+  if (look.beard !== 'none') hairKeys.push(`unified_${g}_beard_${wornBeard(look.beard)}`);
   for (const key of hairKeys) {
     const hair = assets.model('hair', key);
     if (!hair) { missing.push(key); continue; }
@@ -240,6 +233,14 @@ export function dressUnifiedCharacter(
       if (/^swing_/i.test(node.name)) state.springs.push({ node, rest: node.quaternion.clone(), angle: new THREE.Vector2(), velocity: new THREE.Vector2(), phase: state.springs.length * 1.7 });
     });
   }
+  // Face variants are morphs on the body and on every fitted piece that follows the face (hair, beard).
+  model.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
+    for (const [name, index] of Object.entries(mesh.morphTargetDictionary)) {
+      if (/^face_[12]$/.test(name)) mesh.morphTargetInfluences[index] = Number(name === `face_${look.face}`);
+    }
+  });
   model.updateMatrixWorld(true);
   head.getWorldQuaternion(state.previousHead);
   return missing;

@@ -1,32 +1,41 @@
 {
  "sourceBody": "human_f_base.glb",
- "sourceSha256": "cee3aa504ebcb097ed2d18b58bbfd732b691051048084ada1609ec64133b6a7a",
+ "sourceSha256": "5d6b56349a1c9127429829ca3058884c21d50ad038a8863df4784af8f286379e",
  "space": "model-bind",
  "head": {
   "x": 0.00013540126383304596,
   "y": 0.9999896287918091,
   "z": -0.0409536249935627,
-  "depth": 0.10113701969385147
+  "depth": 0.10113701969385147,
+  "eye_z": 0.9384679797120392
  },
  "style": "pixie",
- "triangles": 5232,
+ "triangles": 4999,
  "boundsBlender": [
   [
-   -0.045251,
-   0.045607
+   -0.049221,
+   0.051258
   ],
   [
-   -0.061808,
-   0.046407
+   -0.070453,
+   0.054702
   ],
   [
-   0.912112,
-   1.005761
+   0.892669,
+   1.015952
   ]
  ],
  "dynamicNodes": [],
+ "generated": {
+  "piece": "hair_pixie.glb",
+  "scale": 1.0,
+  "up": 0.0,
+  "forward": 0.0,
+  "moved": 688,
+  "slid": 36
+ },
  "scalpClearance": {
-  "min": 0.0005,
-  "max": 0.005146
+  "min": 0.002942,
+  "max": 0.018552
  }
 }

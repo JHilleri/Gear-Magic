@@ -105,12 +105,32 @@ blender -b -t 2 --factory-startup -P blender/body_refit.py -- $Q/female-source.g
 blender -b -t 2 --factory-startup -P blender/rig_humanoid.py -- $Q/female-refit.glb $Q/female-rigged.glb \
   --tris 30000 --tex 2048 --quality 92 --voxel 0.006 --crotch 0.517
 blender -b -t 2 --factory-startup -P blender/unified_body.py -- --input $Q/female-rigged.glb --gender f \
-  --face-relax 0
+  --faces art/outputs/unified/faces/face_f0.glb,art/outputs/unified/faces/face_f1.glb,art/outputs/unified/faces/face_f2.glb
 ```
+
+Faces. The generated body has only a mannequin's face, so real ones are grafted on
+(`blender/face_graft.py`, through `unified_body.py --faces`): three bald heads are generated
+(`art/manifests/faces.json`: Balanced, Soft, Sharp), made 3D and standardised by `fit_head.py`:
+
+```bash
+cd art && python3 tools/gen.py manifests/faces.json && python3 tools/i2m.py src_heads --only face_f0,face_f1,face_f2 && cd ..
+for i in 0 1 2; do blender -b -t 2 --factory-startup -P blender/fit_head.py -- \
+  art/outputs/3d/heads/face_f$i.glb art/outputs/unified/faces/face_f$i.glb --tris 24000 --tex 1024; done
+```
+
+The body's head stays one continuous surface: its face region is refined and each vertex moved,
+along the ray from the middle of the skull, onto the first head, fading out toward scalp, ears and
+neck. That head's lips and nostrils are carried as skin detail, and its eye positions place the
+lids and globes. The other two heads become the `face_1` / `face_2` morphs (a smoothed
+displacement, so they change the build of the face and keep the base's fine detail; the eye area
+is left alone). Both bodies are built this way: `face_m0..2` (Balanced, Broad-jawed, Lean) for the
+male, from `art/outputs/unified/male-rigged.glb`. Each head's eye line, lips and chin are brought to
+the first head's heights before the variants are taken, and each lid edge is turned inward into a
+socket behind the globe.
 
 Then `unified_armor.py`, `unified_groom.py` and `build_manifest.py` as above. `--crotch` on the
 rigger is needed because touching thighs defeat its leg-merge scan; `--forehead` lowers a skull
-that came out too tall above the brows; `--face-relax 0` keeps this source's already smooth face.
+that came out too tall above the brows; `--faces` grafts the generated faces (below).
 Afterwards refit the generated wig (`unified_hair_piece.py`, blender/UNIFIED_GROOM.md).
 
 ## Verification

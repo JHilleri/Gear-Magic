@@ -1,51 +1,41 @@
 {
  "sourceBody": "human_m_base.glb",
- "sourceSha256": "093e857424ec7359c7b49d82dd27cb1577cb58e5d1a3eb86e2e7a741e317bf31",
+ "sourceSha256": "80b090b72f232ed3fe82b0dc4c929ada49c841c2d9167a06b9bbf0baf48df58e",
  "space": "model-bind",
  "head": {
   "x": 0.00038960017263889313,
   "y": 0.9999918937683105,
   "z": -0.010020292364060879,
-  "depth": 0.10628298576921225
+  "depth": 0.10628298576921225,
+  "eye_z": 0.9428382181709166
  },
  "style": "swept",
- "triangles": 7488,
+ "triangles": 4761,
  "boundsBlender": [
   [
-   -0.063939,
-   0.064703
+   -0.052462,
+   0.05791
   ],
   [
-   -0.097854,
-   0.032744
+   -0.101576,
+   0.028803
   ],
   [
-   0.826695,
-   1.006859
+   0.878287,
+   1.008887
   ]
  ],
- "dynamicNodes": [
-  "swing_layer_-1_0",
-  "swing_layer_-1_1",
-  "swing_layer_-1_2",
-  "swing_layer_-1_3",
-  "swing_layer_-1_4",
-  "swing_layer_-1_5",
-  "swing_layer_-1_6",
-  "swing_layer_-1_7",
-  "swing_layer_-1_8",
-  "swing_layer_1_0",
-  "swing_layer_1_1",
-  "swing_layer_1_2",
-  "swing_layer_1_3",
-  "swing_layer_1_4",
-  "swing_layer_1_5",
-  "swing_layer_1_6",
-  "swing_layer_1_7",
-  "swing_layer_1_8"
- ],
+ "dynamicNodes": [],
+ "generated": {
+  "piece": "hair_swept.glb",
+  "scale": 1.0,
+  "up": 0.0,
+  "forward": 0.0,
+  "moved": 1043,
+  "slid": 495
+ },
  "scalpClearance": {
-  "min": 0.0005,
-  "max": 0.006287
+  "min": 0.001748,
+  "max": 0.019849
  }
 }

@@ -72,7 +72,10 @@ for (const gender of ['m', 'f']) {
     for (const p of rim) {
       const rho2 = (p[0]-eye.center[0])**2 + (p[1]-eye.center[1])**2;
       const globe = eye.center[2] + Math.sqrt(Math.max(0, eye.radius**2-rho2));
-      assert(globe <= p[2]+.00005, `${name}: globe protrudes through eyelid`);
+      // A socketed eye's open edge is the socket's inner end: it must reach behind the globe's
+      // surface, or one could look past the globe into the head.
+      if (eye.socket) assert(p[2] <= globe + .00005, `${name}: eye socket stops short of the globe`);
+      else assert(globe <= p[2]+.00005, `${name}: globe protrudes through eyelid`);
     }
   }
   const binds = values(j.skins[0].inverseBindMatrices);
@@ -91,7 +94,7 @@ for (const gender of ['m', 'f']) {
   }
   const sourceHash = createHash('sha256').update(await readFile(resolve(root, `units/${name}.glb`))).digest('hex');
   const grooms = (await readdir(resolve(root, 'hair'))).filter((file) => file.startsWith(`unified_${gender}_`) && file.endsWith('.meta.json'));
-  assert.equal(grooms.length, gender === 'm' ? 16 : 12, `${name}: complete fitted groom set`);
+  assert.equal(grooms.length, gender === 'm' ? 9 : 5, `${name}: complete fitted set of wigs and beards`);
   for (const file of grooms) {
     const groom = JSON.parse(await readFile(resolve(root, 'hair', file), 'utf8'));
     assert.equal(groom.sourceSha256, sourceHash, `${file}: groom fitted to a stale body`);

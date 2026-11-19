@@ -1,32 +1,41 @@
 {
  "sourceBody": "human_f_base.glb",
- "sourceSha256": "cee3aa504ebcb097ed2d18b58bbfd732b691051048084ada1609ec64133b6a7a",
+ "sourceSha256": "5d6b56349a1c9127429829ca3058884c21d50ad038a8863df4784af8f286379e",
  "space": "model-bind",
  "head": {
   "x": 0.00013540126383304596,
   "y": 0.9999896287918091,
   "z": -0.0409536249935627,
-  "depth": 0.10113701969385147
+  "depth": 0.10113701969385147,
+  "eye_z": 0.9384679797120392
  },
  "style": "curly",
- "triangles": 5088,
+ "triangles": 4966,
  "boundsBlender": [
   [
-   -0.048386,
-   0.049165
+   -0.052378,
+   0.054683
   ],
   [
-   -0.064872,
-   0.049404
+   -0.068012,
+   0.057373
   ],
   [
-   0.9118,
-   1.007746
+   0.899213,
+   1.008379
   ]
  ],
  "dynamicNodes": [],
+ "generated": {
+  "piece": "hair_curly.glb",
+  "scale": 1.0,
+  "up": -0.1,
+  "forward": -0.02,
+  "moved": 804,
+  "slid": 31
+ },
  "scalpClearance": {
-  "min": 0.0005,
-  "max": 0.006991
+  "min": 0.002932,
+  "max": 0.018077
  }
 }

@@ -3,27 +3,35 @@
 // and a beard piece on the head of the gendered body and tints them (render/units.ts).
 import type { Appearance, BeardStyle, BodyShape, EyeColor, Gender, HairColor, HairStyle, RaceId, ShapeKey, SkinTone } from '../core/types';
 
-export interface HairStyleDef { id: HairStyle; name: string; genders: Gender[]; weight: number }
-export interface BeardDef { id: BeardStyle; name: string; weight: number }
+export interface BeardDef { id: BeardStyle; name: string; weight: number; as?: BeardStyle }
 export interface ColorDef<T extends string> { id: T; name: string; color: string; weight: number }
 
-/** Hair cuts. 'bald' has no model: the bare head of the body shows. */
+/**
+ * Hair cuts: for each gender two short, two mid-length and one long, plus bald (no model: the
+ * bare head shows). Each is a generated wig fitted to the body (blender/fit_hair_pieces.sh).
+ * A cut with `as` is retired: units that still have it wear the named cut instead, and it is
+ * neither offered nor rolled.
+ */
+export interface HairStyleDef { id: HairStyle; name: string; genders: Gender[]; weight: number; as?: HairStyle }
 export const HAIR_STYLES: HairStyleDef[] = [
   { id: 'short', name: 'Short', genders: ['male'], weight: 5 },
   { id: 'crop', name: 'Cropped', genders: ['male'], weight: 3 },
-  { id: 'swept', name: 'Shoulder-length', genders: ['male'], weight: 3 },
-  { id: 'tail', name: 'Tied back', genders: ['male'], weight: 2 },
-  { id: 'curly', name: 'Curly', genders: ['male', 'female'], weight: 2 },
+  { id: 'swept', name: 'Swept back', genders: ['male'], weight: 3 },
+  { id: 'tail', name: 'Long, tied back', genders: ['male'], weight: 2 },
+  { id: 'curly', name: 'Curly', genders: ['male', 'female'], weight: 3 },
   { id: 'bald', name: 'Bald', genders: ['male', 'female'], weight: 1 },
-  { id: 'long', name: 'Long', genders: ['female'], weight: 4 },
-  // A sculpted wig from image-to-3D (blender/unified_hair_piece.py), not mesh cards.
+  { id: 'pixie', name: 'Pixie cut', genders: ['female'], weight: 3 },
+  { id: 'bob', name: 'Bob', genders: ['female'], weight: 4 },
   { id: 'wavy', name: 'Wavy', genders: ['female'], weight: 4 },
-  { id: 'braid', name: 'Braided', genders: ['female'], weight: 4 },
-  { id: 'bun', name: 'Bun', genders: ['female'], weight: 3 },
-  { id: 'bob', name: 'Bob', genders: ['female'], weight: 3 },
-  { id: 'ponytail', name: 'Ponytail', genders: ['female'], weight: 3 },
-  { id: 'pixie', name: 'Pixie cut', genders: ['female'], weight: 2 },
+  { id: 'long', name: 'Long', genders: ['female'], weight: 4 },
+  { id: 'braid', name: 'Braided', genders: ['female'], weight: 0, as: 'long' },
+  { id: 'bun', name: 'Bun', genders: ['female'], weight: 0, as: 'bob' },
+  { id: 'ponytail', name: 'Ponytail', genders: ['female'], weight: 0, as: 'long' },
 ];
+/** The cut whose model a unit with hair `id` wears (a retired cut maps to its replacement). */
+export function wornHair(id: HairStyle): HairStyle {
+  return HAIR_STYLES.find((h) => h.id === id)?.as ?? id;
+}
 
 /** Beards (men only). 'none' has no model. */
 export const BEARDS: BeardDef[] = [
@@ -32,13 +40,20 @@ export const BEARDS: BeardDef[] = [
   { id: 'full', name: 'Full beard', weight: 3 },
   { id: 'moustache', name: 'Moustache', weight: 2 },
   { id: 'goatee', name: 'Goatee', weight: 2 },
-  { id: 'long', name: 'Long beard', weight: 1 },
+  // retired (its generated piece did not hold up): worn as the full beard, not offered or rolled
+  { id: 'long', name: 'Long beard', weight: 0, as: 'full' },
 ];
+/** The beards a player can choose. */
+export const BEARD_CHOICES: BeardDef[] = BEARDS.filter((b) => !b.as);
+/** The beard whose model a unit with beard `id` wears. */
+export function wornBeard(id: BeardStyle): BeardStyle {
+  return BEARDS.find((b) => b.id === id)?.as ?? id;
+}
 
 /** Face choices index unified morphs, with separate head models retained for legacy assets. */
 export const FACES: Record<Gender, string[]> = {
   male: ['Balanced', 'Broad-jawed', 'Lean'],
-  female: ['Balanced', 'Defined', 'Fine'],
+  female: ['Balanced', 'Soft', 'Sharp'],
 };
 /** Longest name a unit can be given (the customisation screen). */
 export const NAME_MAX = 18;
@@ -143,11 +158,11 @@ export function rollGender(r: number): Gender {
 
 /** An appearance for `gender`. Skin, then body shape, come last so existing identity rolls remain stable. */
 export function rollAppearance(gender: Gender, next: () => number): Appearance {
-  const hair = weighted(HAIR_STYLES.filter((h) => h.genders.includes(gender)), next()).id;
+  const hair = weighted(hairStylesFor(gender), next()).id;
   const hairColor = weighted(HAIR_COLORS, next()).id;
   const eyes = weighted(EYE_COLORS, next()).id;
   const b = next();
-  const beard: BeardStyle = gender === 'male' ? weighted(BEARDS, b).id : 'none';
+  const beard: BeardStyle = gender === 'male' ? weighted(BEARD_CHOICES, b).id : 'none';
   const face = Math.min(FACES[gender].length - 1, Math.floor(next() * FACES[gender].length));
   const skin = weighted(SKIN_TONES, next()).id;
   const shape = rollShape(next);
@@ -164,7 +179,7 @@ export const skinToneDef = (id: string | undefined) => byId(SKIN_TONES, id);
 
 /** Hair cuts a gender can wear. */
 export function hairStylesFor(gender: Gender): HairStyleDef[] {
-  return HAIR_STYLES.filter((h) => h.genders.includes(gender));
+  return HAIR_STYLES.filter((h) => h.genders.includes(gender) && !h.as);
 }
 
 /**
@@ -196,7 +211,7 @@ export function appearanceError(gender: Gender, look: Appearance): string | null
 export function fitAppearance(gender: Gender, look: Appearance): Appearance {
   const styles = hairStylesFor(gender);
   return {
-    hair: styles.some((h) => h.id === look.hair) ? look.hair : styles[0].id,
+    hair: styles.some((h) => h.id === look.hair) ? look.hair : styles.some((h) => h.id === wornHair(look.hair)) ? wornHair(look.hair) : styles[0].id,
     hairColor: look.hairColor,
     eyes: look.eyes,
     beard: gender === 'male' ? look.beard : 'none',

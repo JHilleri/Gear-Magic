@@ -15,7 +15,7 @@ export const INITIAL_CHARACTER: CharacterDraft = {
   version: 1,
   name: 'Aveline',
   gender: 'female',
-  look: { hair: 'braid', hairColor: 'auburn', eyes: 'green', beard: 'none', face: 0, skin: 'warm' },
+  look: { hair: 'wavy', hairColor: 'auburn', eyes: 'green', beard: 'none', face: 0, skin: 'warm' },
   equipment: { main: 'sword', off: 'shield', body: 'plate', trinket: 'amulet', mount: null },
 };
 

@@ -23,6 +23,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C
 import head_frame as HF
+import face_graft as FG
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,7 +53,7 @@ def skin_region(p):
     return 'torso'
 
 
-def eye_apertures(obj, head, gender, drop=None):
+def eye_apertures(obj, head, gender, drop=None, centers=None):
     """Cut actual almond openings and fit globe centres behind the intact face surface."""
     depth = head['depth']
     top = head['y']
@@ -61,6 +62,10 @@ def eye_apertures(obj, head, gender, drop=None):
     eye_z = top - depth * (drop if drop is not None else .60 if gender == 'm' else .58)
     half_spacing = depth * .165
     width, height = depth * .061, depth * .020
+    if centers:
+        # A grafted face has its own eyes: open the lids where they are, a little larger.
+        eye_z = sum(z for _, z in centers) / 2
+        width, height = depth * .064, depth * .0225
     radius = depth * .10
     bm = bmesh.new(); bm.from_mesh(obj.data)
     bm.verts.ensure_lookup_table(); bm.faces.ensure_lookup_table()
@@ -68,6 +73,7 @@ def eye_apertures(obj, head, gender, drop=None):
     positions = []
     for side in [-1, 1]:
         x = cx + side * half_spacing
+        if centers: x = sorted(c[0] for c in centers)[0 if side < 0 else 1]
         hit = tree.ray_cast(Vector((x, -1, eye_z)), Vector((0, 1, 0)))
         if hit[0] is None: raise RuntimeError('Could not locate eye surface')
         positions.append((x, hit[0].y, eye_z))
@@ -77,7 +83,7 @@ def eye_apertures(obj, head, gender, drop=None):
         p = (edge.verts[0].co + edge.verts[1].co) * .5
         if any(abs(p.x-x)<width*1.65 and abs(p.z-z)<height*2.4 and abs(p.y-y)<.014 for x,y,z in positions):
             selected.append(edge)
-    bmesh.ops.subdivide_edges(bm, edges=selected, cuts=3, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=selected, cuts=1 if centers else 3, use_grid_fill=True)   # a grafted face is already fine here
     remove = []
     for face in bm.faces:
         p = face.calc_center_median()
@@ -97,6 +103,26 @@ def eye_apertures(obj, head, gender, drop=None):
                 p.z=z+q.y*height
                 # Preserve the original depth/curvature of the actual upper/lower lid.
                 break
+    # Cutting can leave a rim vertex where two fans of faces touch at a point only: it cannot be
+    # shaded as one surface. Keep the larger fan at such a vertex and drop the sliver.
+    for _ in range(3):
+        slivers=[]
+        for v in bm.verts:
+            if not v.is_boundary or sum(1 for e in v.link_edges if e.is_boundary)<=2:continue
+            if not any(abs(v.co.x-x)<width*2 and abs(v.co.z-z)<height*3 for x,y,z in positions):continue
+            left=set(v.link_faces);fans=[]
+            while left:
+                fan=[left.pop()];grow=True
+                while grow:
+                    grow=False
+                    for f in list(left):
+                        if any(e in g.edges for g in fan for e in f.edges if v in e.verts):fan.append(f);left.discard(f);grow=True
+                fans.append(fan)
+            fans.sort(key=len)
+            slivers.extend(f for fan in fans[:-1] for f in fan)
+        if not slivers:break
+        bmesh.ops.delete(bm,geom=list(set(slivers)),context='FACES')
+        bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS')
     eyes=[]
     for x,y,z in positions:
         # Fit the globe behind the complete lid, not just one centre ray. The
@@ -116,6 +142,19 @@ def eye_apertures(obj, head, gender, drop=None):
         eyes.append({'center':[round(x,6),round(globe_z,6),round(-center_y,6)],
                      'radius':round(radius,6),'irisRadius':round(width*.43,6),
                      'aperture':[round(width,6),round(height,6)]})
+        if centers:
+            # A socket: the lid's edge turned inward to behind the globe's surface. Seen from the
+            # side, a flat opening in a curved face leaves a gap between lid and globe at the outer
+            # corner, through which one looks into the head. Its wall reads as the lash line.
+            edges=[e for e in bm.edges if e.is_boundary and all(abs(v.co.y-y)<.018 and abs(v.co.x-x)<width*1.05 and abs(v.co.z-z)<height*1.05 for v in e.verts)]
+            wall=[g for g in bmesh.ops.extrude_edge_only(bm,edges=edges)['geom'] if isinstance(g,bmesh.types.BMVert)]
+            tint=bm.verts.layers.float_color.get('Graft')
+            for v in wall:
+                v.co.x=x+(v.co.x-x)*.88; v.co.z=globe_z+(v.co.z-globe_z)*.80
+                v.co.y=center_y-radius*.25               # well inside the globe, behind its front surface
+                if tint: v[tint]=(.12,.085,.075,1)
+            bmesh.ops.remove_doubles(bm,verts=wall,dist=2e-5)      # two rim vertices can land on one point of the socket's end
+            eyes[-1]['socket']=True
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.to_mesh(obj.data); bm.free(); obj.data.update()
     return eyes
@@ -184,9 +223,20 @@ def prepare_skin(obj, head):
     attr=obj.data.color_attributes.new(name='SkinDetail',type='FLOAT_COLOR',domain='POINT')
     cheek=(positions[:,2]>head['y']-head['depth']*1.05)&(positions[:,2]<head['y']-head['depth']*.78)&(np.abs(positions[:,0])>.017)&(np.abs(positions[:,0])<.036)&(positions[:,1]<-.025)
     reference=np.maximum(np.median(colors[cheek],axis=0),.04) if colors is not None and cheek.any() else np.array([.6,.45,.35])
+    graft=obj.data.color_attributes.get('Graft')
+    grafted=[tuple(d.color) for d in graft.data] if graft else None
+    eye_z=head.get('eye_z')
     for i,p in enumerate(positions):
         detail=np.ones(3)
-        if colors is not None and p[2] > .87:
+        if grafted:
+            # The grafted face brings its own lips, nostrils and shading; the body's texture is unused here.
+            r,g,b,k=grafted[i]
+            detail=1+(np.array([r,g,b])-1)*k
+            # Painted brows become geometry in the hair colour; painted eyes become real globes.
+            if eye_z and abs(p[0]-head['x'])<head['depth']*.34:
+                if head['depth']*.05<p[2]-eye_z<head['depth']*.19: detail=1+(detail-1)*.15
+                elif abs(p[2]-eye_z)<=head['depth']*.05 and r>.2: detail=np.minimum(1+(detail-1)*.5,.96)
+        elif colors is not None and p[2] > .87:
             c=np.maximum(colors[i], .025)
             # Preserve lip/nasal color detail while using the same tint on face and body.
             detail=np.clip((c/reference)**.85,.25,1.04)
@@ -196,6 +246,7 @@ def prepare_skin(obj, head):
             if abs(p[2]-(head['y']-.50*head['depth']))<.010 and abs(p[0])<.046:
                 detail=np.ones(3)*.98
         attr.data[i].color=(*detail,1)
+    if graft: obj.data.color_attributes.remove(graft)
 
 
 def face_morphs(obj, head):
@@ -223,6 +274,7 @@ def main():
     parser.add_argument('--gender',choices=['m','f'],required=True)
     parser.add_argument('--out')
     parser.add_argument('--eye-drop',type=float,help='eye line, in skull depths under the crown (default .60 m / .58 f)')
+    parser.add_argument('--faces',help='generated heads (fit_head.py output), comma separated: the first becomes the face, the others the face_1, face_2 morphs')
     parser.add_argument('--face-relax',type=int,default=12,help='face smoothing passes; lower for an already smooth source')
     a=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
     src=Path(a.input).resolve()
@@ -251,11 +303,60 @@ def main():
     collar=[v for v in bm.verts if .845<v.co.z<.884 and abs(v.co.x)<.075]
     for _ in range(4):bmesh.ops.smooth_vert(bm,verts=collar,factor=.45,use_axis_x=True,use_axis_y=True,use_axis_z=True)
     bm.to_mesh(obj.data);bm.free()
-    refine_face(obj,head,a.face_relax)
-    eyes=eye_apertures(obj,head,a.gender,a.eye_drop)
+    heads=[FG.Head(path,head,C.verts_np(obj)) for path in a.faces.split(',')] if a.faces else []
+    centers=None
+    if heads:
+        for other in heads[1:]: other.register(heads[0].eye_z,heads[0].mouth_z,heads[0].chin_z)
+        print('FACE_SCALE',[round(h.scale,3) for h in heads],flush=True)
+        print('FACE_GRAFT',FG.graft(obj,head,heads),'vertices, eye line',round(heads[0].eye_z,4),'lips',round(heads[0].mouth_z,4),flush=True)
+        centers=heads[0].eyes;head['eye_z']=heads[0].eye_z
+    else:
+        refine_face(obj,head,a.face_relax)
+    eyes=eye_apertures(obj,head,a.gender,a.eye_drop,centers)
+    if heads:
+        # A pinched tear in the source can leave several vertices on one point of the head; with
+        # the face reshaped their normals disagree. Weld what coincides and close what that opens.
+        bm=bmesh.new();bm.from_mesh(obj.data)
+        skull=[v for v in bm.verts if v.co.z>head['eye_z']-head['depth']*1.2]
+        bmesh.ops.remove_doubles(bm,verts=skull,dist=3e-5)
+        bmesh.ops.dissolve_degenerate(bm,edges=list(bm.edges),dist=1e-6)
+        # The lids' own openings (and the sockets behind them) are the only open edges a head may
+        # have. Anything else open or pinched, the eyelids' surroundings included, is cut out and
+        # refilled.
+        lid=lambda v:any(((v.co.x-e['center'][0])/(e['aperture'][0]*1.3))**2+((v.co.z-e['center'][1])/(e['aperture'][1]*1.8))**2<1 for e in eyes)
+        for _ in range(3):
+            pinched=[v for v in skull if v.is_valid and not lid(v) and (not v.is_manifold or v.is_boundary)]
+            if not pinched:break
+            bmesh.ops.delete(bm,geom=list({f for v in pinched for f in v.link_faces}),context='FACES')
+            bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS')
+            skull=[v for v in bm.verts if v.co.z>head['eye_z']-head['depth']*1.2]
+            bmesh.ops.holes_fill(bm,edges=[e for e in bm.edges if e.is_boundary and all(v.co.z>head['eye_z']-head['depth']*1.2 and not lid(v) for v in e.verts)],sides=0)
+        bmesh.ops.triangulate(bm,faces=[f for f in bm.faces if len(f.verts)>3])
+        # a collapsed triangle left lying on the surface has no normal of its own
+        bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.calc_area()<3e-9 and any(v.is_boundary for v in f.verts)],context='FACES')
+        bmesh.ops.delete(bm,geom=[f for f in bm.faces if all(e.is_boundary for e in f.edges)],context='FACES')
+        # two faces on the same three vertices (one of them facing inward) are one face too many
+        seen=set();twins=[]
+        for f in bm.faces:
+            key=frozenset(v.index for v in f.verts)
+            if key in seen:twins.append(f)
+            else:seen.add(key)
+        bmesh.ops.delete(bm,geom=twins,context='FACES')
+        # ...as is a face hanging off the surface by an edge that already has its two faces
+        bmesh.ops.delete(bm,geom=list({min(e.link_faces,key=lambda f:f.calc_area()) for e in bm.edges if len(e.link_faces)>2}),context='FACES')
+        # ...and a sliver inside the surface (three vertices nearly in a line) gets its area back
+        # by relaxing them: its corner normals are otherwise arbitrary.
+        for _ in range(6):
+            flat=[f for f in bm.faces if f.calc_area()<6e-9 and any(v.co.z>head['eye_z']-head['depth']*1.2 for v in f.verts)]
+            if not flat:break
+            bmesh.ops.smooth_vert(bm,verts=list({v for f in flat for v in f.verts if not v.is_boundary}),factor=.5,use_axis_x=True,use_axis_y=True,use_axis_z=True)
+        bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS')
+        bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+        bm.to_mesh(obj.data);bm.free();obj.data.update()
     prepare_skin(obj,head)
     C.shade(obj, 'smooth')
-    face_morphs(obj,head)
+    if heads: FG.morphs(obj,head,heads,eyes)
+    else: face_morphs(obj,head)
     brow_mesh(arm,obj,head,eyes)
     arm.data.pose_position='POSE'
     C.purge_orphans()

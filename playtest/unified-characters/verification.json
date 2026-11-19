@@ -1,12 +1,12 @@
 {
   "url": "http://127.0.0.1:5180/characters.html",
-  "timestamp": "2026-11-17T17:15:09.176Z",
+  "timestamp": "2026-11-19T21:37:55.960Z",
   "checks": 87,
   "cases": [
     {
       "name": "male-commoner",
       "body": "human_m_base",
-      "triangles": 82703
+      "triangles": 88682
     },
     {
       "name": "male-commoner-walk-fit"
@@ -14,7 +14,7 @@
     {
       "name": "male-padded",
       "body": "human_m_base",
-      "triangles": 82929
+      "triangles": 88908
     },
     {
       "name": "male-padded-walk-fit"
@@ -22,7 +22,7 @@
     {
       "name": "male-light",
       "body": "human_m_base",
-      "triangles": 83100
+      "triangles": 89079
     },
     {
       "name": "male-light-walk-fit"
@@ -30,7 +30,7 @@
     {
       "name": "male-heavy",
       "body": "human_m_base",
-      "triangles": 83189
+      "triangles": 89168
     },
     {
       "name": "male-heavy-walk-fit"
@@ -38,7 +38,7 @@
     {
       "name": "male-robe",
       "body": "human_m_base",
-      "triangles": 83374
+      "triangles": 89353
     },
     {
       "name": "male-robe-walk-fit"
@@ -46,82 +46,82 @@
     {
       "name": "male-face-1",
       "body": "human_m_base",
-      "triangles": 83189
+      "triangles": 89168
     },
     {
       "name": "male-face-2",
       "body": "human_m_base",
-      "triangles": 83189
+      "triangles": 89168
     },
     {
       "name": "male-face-3",
       "body": "human_m_base",
-      "triangles": 83189
+      "triangles": 89168
     },
     {
       "name": "male-hair-short",
       "body": "human_m_base",
-      "triangles": 80609
+      "triangles": 89007
     },
     {
       "name": "male-hair-crop",
       "body": "human_m_base",
-      "triangles": 80609
+      "triangles": 89182
     },
     {
       "name": "male-hair-swept",
       "body": "human_m_base",
-      "triangles": 83189
+      "triangles": 89168
     },
     {
       "name": "male-hair-tail",
       "body": "human_m_base",
-      "triangles": 81989
+      "triangles": 89405
     },
     {
       "name": "male-hair-curly",
       "body": "human_m_base",
-      "triangles": 80789
+      "triangles": 89213
     },
     {
       "name": "male-hair-bald",
       "body": "human_m_base",
-      "triangles": 75701
+      "triangles": 84407
     },
     {
       "name": "beard-none",
       "body": "human_m_base",
-      "triangles": 77341
+      "triangles": 86168
     },
     {
       "name": "beard-short",
       "body": "human_m_base",
-      "triangles": 83189
+      "triangles": 89168
     },
     {
       "name": "beard-full",
       "body": "human_m_base",
-      "triangles": 83087
+      "triangles": 89168
     },
     {
       "name": "beard-moustache",
       "body": "human_m_base",
-      "triangles": 77779
+      "triangles": 88925
     },
     {
       "name": "beard-goatee",
       "body": "human_m_base",
-      "triangles": 79299
+      "triangles": 89166
     },
     {
       "name": "beard-long",
       "body": "human_m_base",
-      "triangles": 83117
+      "triangles": 89168
     },
     {
       "name": "female-commoner",
       "body": "human_f_base",
-      "triangles": 68535
+      "triangles": 83347
     },
     {
       "name": "female-commoner-walk-fit"
@@ -129,7 +129,7 @@
     {
       "name": "female-padded",
       "body": "human_f_base",
-      "triangles": 68713
+      "triangles": 83525
     },
     {
       "name": "female-padded-walk-fit"
@@ -137,7 +137,7 @@
     {
       "name": "female-light",
       "body": "human_f_base",
-      "triangles": 68611
+      "triangles": 83423
     },
     {
       "name": "female-light-walk-fit"
@@ -145,7 +145,7 @@
     {
       "name": "female-heavy",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "female-heavy-walk-fit"
@@ -153,7 +153,7 @@
     {
       "name": "female-robe",
       "body": "human_f_base",
-      "triangles": 68613
+      "triangles": 83425
     },
     {
       "name": "female-robe-walk-fit"
@@ -161,202 +161,202 @@
     {
       "name": "female-face-1",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "female-face-2",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "female-face-3",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "female-hair-curly",
       "body": "human_f_base",
-      "triangles": 67354
+      "triangles": 80774
     },
     {
       "name": "female-hair-bald",
       "body": "human_f_base",
-      "triangles": 62266
-    },
-    {
-      "name": "female-hair-long",
-      "body": "human_f_base",
-      "triangles": 70186
-    },
-    {
-      "name": "female-hair-wavy",
-      "body": "human_f_base",
-      "triangles": 70464
-    },
-    {
-      "name": "female-hair-braid",
-      "body": "human_f_base",
-      "triangles": 69070
-    },
-    {
-      "name": "female-hair-bun",
-      "body": "human_f_base",
-      "triangles": 67582
-    },
-    {
-      "name": "female-hair-bob",
-      "body": "human_f_base",
-      "triangles": 70186
-    },
-    {
-      "name": "female-hair-ponytail",
-      "body": "human_f_base",
-      "triangles": 68554
+      "triangles": 75808
     },
     {
       "name": "female-hair-pixie",
       "body": "human_f_base",
-      "triangles": 67498
+      "triangles": 80807
+    },
+    {
+      "name": "female-hair-bob",
+      "body": "human_f_base",
+      "triangles": 80808
+    },
+    {
+      "name": "female-hair-wavy",
+      "body": "human_f_base",
+      "triangles": 83882
+    },
+    {
+      "name": "female-hair-long",
+      "body": "human_f_base",
+      "triangles": 81809
+    },
+    {
+      "name": "female-hair-braid",
+      "body": "human_f_base",
+      "triangles": 81809
+    },
+    {
+      "name": "female-hair-bun",
+      "body": "human_f_base",
+      "triangles": 80808
+    },
+    {
+      "name": "female-hair-ponytail",
+      "body": "human_f_base",
+      "triangles": 81809
     },
     {
       "name": "skin-porcelain",
       "body": "human_f_base",
-      "triangles": 61111
+      "triangles": 74337
     },
     {
       "name": "skin-fair",
       "body": "human_f_base",
-      "triangles": 61111
+      "triangles": 74337
     },
     {
       "name": "skin-warm",
       "body": "human_f_base",
-      "triangles": 61111
+      "triangles": 74337
     },
     {
       "name": "skin-olive",
       "body": "human_f_base",
-      "triangles": 61111
+      "triangles": 74337
     },
     {
       "name": "skin-brown",
       "body": "human_f_base",
-      "triangles": 61111
+      "triangles": 74337
     },
     {
       "name": "skin-deep",
       "body": "human_f_base",
-      "triangles": 61111
+      "triangles": 74337
     },
     {
       "name": "hair-color-black",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "hair-color-darkbrown",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "hair-color-brown",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "hair-color-auburn",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "hair-color-ginger",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "hair-color-blonde",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "hair-color-platinum",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "hair-color-grey",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "eyes-brown",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "eyes-hazel",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "eyes-amber",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "eyes-green",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "eyes-blue",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "eyes-grey",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "weapon-tools",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "weapon-sword",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "weapon-axe",
       "body": "human_f_base",
-      "triangles": 66570
+      "triangles": 81382
     },
     {
       "name": "weapon-spear",
       "body": "human_f_base",
-      "triangles": 66570
+      "triangles": 81382
     },
     {
       "name": "weapon-bow",
       "body": "human_f_base",
-      "triangles": 66570
+      "triangles": 81382
     },
     {
       "name": "weapon-staff",
       "body": "human_f_base",
-      "triangles": 66570
+      "triangles": 81382
     },
     {
       "name": "weapon-wand",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "final",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "animation-idle"
@@ -385,7 +385,7 @@
     {
       "name": "before-load",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     },
     {
       "name": "UI save/load roundtrip"
@@ -396,7 +396,7 @@
     {
       "name": "final-preview",
       "body": "human_f_base",
-      "triangles": 69070
+      "triangles": 83882
     }
   ],
   "errors": []

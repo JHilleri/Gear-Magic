@@ -1,0 +1,62 @@
+[
+ {
+  "id": "face_f0",
+  "cat": "src_heads",
+  "alpha": true,
+  "seed": 9100,
+  "w": 1024,
+  "h": 1024,
+  "prompt": "Stylized fantasy strategy game 3D character head with natural proportions, hand-painted PBR textures: the head and bare neck of a young woman with a balanced oval face, a straight nose of medium size, defined natural rose lips and a gently rounded chin, fair skin, a completely bald shaved head, clean-shaven, neutral calm expression, closed mouth, pale grey eyes looking straight ahead, thin light brown eyebrows, front view at eye level, symmetrical, head and neck only, centered with generous empty margins, on a plain flat light grey background, soft even studio lighting, clean 3D render",
+  "negative": "text, watermark, logo, cropped, cut off, multiple objects, scenery, landscape, ground plane, shadow, frame, border, hair, beard, stubble, moustache, hat, helmet, hood, shoulders, clothes, collar, jewelry, earrings, makeup, teeth, open mouth, smile"
+ },
+ {
+  "id": "face_f1",
+  "cat": "src_heads",
+  "alpha": true,
+  "seed": 9113,
+  "w": 1024,
+  "h": 1024,
+  "prompt": "Stylized fantasy strategy game 3D character head with natural proportions, hand-painted PBR textures: the head and bare neck of a young woman with a round soft face, full round cheeks, a small button nose, a short rounded chin and soft full natural rose lips, fair skin, a completely bald shaved head, clean-shaven, neutral calm expression, closed mouth, pale grey eyes looking straight ahead, thin light brown eyebrows, front view at eye level, symmetrical, head and neck only, centered with generous empty margins, on a plain flat light grey background, soft even studio lighting, clean 3D render",
+  "negative": "text, watermark, logo, cropped, cut off, multiple objects, scenery, landscape, ground plane, shadow, frame, border, hair, beard, stubble, moustache, hat, helmet, hood, shoulders, clothes, collar, jewelry, earrings, makeup, teeth, open mouth, smile"
+ },
+ {
+  "id": "face_f2",
+  "cat": "src_heads",
+  "alpha": true,
+  "seed": 9126,
+  "w": 1024,
+  "h": 1024,
+  "prompt": "Stylized fantasy strategy game 3D character head with natural proportions, hand-painted PBR textures: the head and bare neck of a young woman with a slim V-shaped face, a sharp defined jawline and a narrow pointed chin, high cheekbones, a small straight high-bridged nose, large almond-shaped eyes and small full natural rose lips, with the refined look of a K-pop idol, fair skin, a completely bald shaved head, clean-shaven, neutral calm expression, closed mouth, pale grey eyes looking straight ahead, thin light brown eyebrows, front view at eye level, symmetrical, head and neck only, centered with generous empty margins, on a plain flat light grey background, soft even studio lighting, clean 3D render",
+  "negative": "text, watermark, logo, cropped, cut off, multiple objects, scenery, landscape, ground plane, shadow, frame, border, hair, beard, stubble, moustache, hat, helmet, hood, shoulders, clothes, collar, jewelry, earrings, makeup, teeth, open mouth, smile"
+ },
+ {
+  "id": "face_m0",
+  "cat": "src_heads",
+  "alpha": true,
+  "seed": 9300,
+  "w": 1024,
+  "h": 1024,
+  "prompt": "Stylized fantasy strategy game 3D character head with natural proportions, hand-painted PBR textures: the head and bare neck of a man in his thirties with a balanced masculine face, a straight nose, a firm jaw and a closed mouth with defined lips, fair skin, a completely bald shaved head, clean-shaven, neutral calm expression, closed mouth, pale grey eyes looking straight ahead, thin light brown eyebrows, front view at eye level, symmetrical, head and neck only, centered with generous empty margins, on a plain flat light grey background, soft even studio lighting, clean 3D render",
+  "negative": "text, watermark, logo, cropped, cut off, multiple objects, scenery, landscape, ground plane, shadow, frame, border, hair, beard, stubble, moustache, hat, helmet, hood, shoulders, clothes, collar, jewelry, earrings, makeup, teeth, open mouth, smile"
+ },
+ {
+  "id": "face_m1",
+  "cat": "src_heads",
+  "alpha": true,
+  "seed": 9317,
+  "w": 1024,
+  "h": 1024,
+  "prompt": "Stylized fantasy strategy game 3D character head with natural proportions, hand-painted PBR textures: the head and bare neck of a strong man with a broad heavy face, a wide square jaw, a thick neck, a broad nose and a heavy brow, fair skin, a completely bald shaved head, clean-shaven, neutral calm expression, closed mouth, pale grey eyes looking straight ahead, thin light brown eyebrows, front view at eye level, symmetrical, head and neck only, centered with generous empty margins, on a plain flat light grey background, soft even studio lighting, clean 3D render",
+  "negative": "text, watermark, logo, cropped, cut off, multiple objects, scenery, landscape, ground plane, shadow, frame, border, hair, beard, stubble, moustache, hat, helmet, hood, shoulders, clothes, collar, jewelry, earrings, makeup, teeth, open mouth, smile"
+ },
+ {
+  "id": "face_m2",
+  "cat": "src_heads",
+  "alpha": true,
+  "seed": 9334,
+  "w": 1024,
+  "h": 1024,
+  "prompt": "Stylized fantasy strategy game 3D character head with natural proportions, hand-painted PBR textures: the head and bare neck of a lean young man with a narrow face, hollow cheeks, sharp cheekbones, a long straight nose and a narrow chin, fair skin, a completely bald shaved head, clean-shaven, neutral calm expression, closed mouth, pale grey eyes looking straight ahead, thin light brown eyebrows, front view at eye level, symmetrical, head and neck only, centered with generous empty margins, on a plain flat light grey background, soft even studio lighting, clean 3D render",
+  "negative": "text, watermark, logo, cropped, cut off, multiple objects, scenery, landscape, ground plane, shadow, frame, border, hair, beard, stubble, moustache, hat, helmet, hood, shoulders, clothes, collar, jewelry, earrings, makeup, teeth, open mouth, smile"
+ }
+]

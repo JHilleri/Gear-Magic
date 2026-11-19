@@ -45,26 +45,29 @@ with restrained secondary motion. They are not per-strand physics or salon-grade
 hair simulation. Face/jaw morphs that substantially alter the scalp or beard
 surface need corresponding groom morphs or a refit.
 
-## Generated wigs
+## Generated wigs and beards (the shipped set)
 
-`unified_f_wavy` is not built from cards. It is a sculpted wig from image-to-3D, fitted to the
-body by `unified_hair_piece.py`:
+Every shipped haircut and beard is now a sculpted piece from image-to-3D, not mesh cards; the
+card builder above remains as a fallback and its outputs are no longer in the repository.
+
+The pieces are head-frame models made by the earlier appearance pipeline (a blonde wig or beard
+on a green mannequin: `art/tools/gen.py`, `art/tools/i2m.py`, then `fit_hair.py`), kept as
+`game/public/assets/models/hair/hair_<style>.glb` and `beard_<style>.glb`. `hair_wavy` was added
+the same way (`art/manifests/hair_wavy.json`). To fit them all to both bodies:
 
 ```bash
-cd art
-python3 tools/gen.py manifests/hair_wavy.json            # blonde wig on a green mannequin (Qwen Image)
-python3 tools/i2m.py src_hair --only hair_wavy1           # TRELLIS.2, about 8 minutes
-cd ..
-blender -b -t 2 --factory-startup -P blender/fit_hair.py -- art/outputs/3d/hair/hair_wavy1.glb \
-  art/outputs/unified/qwen/hair_wavy_headframe.glb --kind hair --maps <processed heads dir> \
-  --zmin -2.7 --tris 9000 --tex 1024 --low-x 0.68
-blender -b -t 2 --factory-startup -P blender/unified_hair_piece.py -- \
-  --piece art/outputs/unified/qwen/hair_wavy_headframe.glb --style wavy \
-  --body game/public/assets/models/units/human_f_base.glb --gender f --out game/public/assets/models/hair
+blender/fit_hair_pieces.sh     # unified_hair_piece.py for every wig and beard
 ```
 
-`fit_hair.py` keys out the mannequin and greys the texture (the game tints it). The piece script
-maps the head frame onto this body's skull, seats the wig on the scalp, cuts side locks where they
-meet the shoulders and slides what hangs behind the neck clear of the back. The piece is rigid on
-the head bone (no swing groups) and must be refitted after a body rebuild; `unified_groom.py`
-does not regenerate it. A new style also needs an entry in `HAIR_STYLES` and the `HairStyle` type.
+`unified_hair_piece.py` maps the head frame onto the body's skull and seats the piece on the
+scalp (whole triangles, not only vertices, are lifted clear). A wig's side locks are cut where
+they meet the shoulders and what hangs behind the neck is slid clear of the back; a beard
+(`--kind beard`) is seated on the face and slid forward where it would enter the chest. Each
+piece also gets the body's face variants (`face_1`, `face_2`) as morphs, taken from the nearest
+skin, so hair and beard follow a broader or leaner jaw. Pieces are rigid on the head bone.
+
+Women: pixie, curly (short); bob, wavy (mid-length); long. Men: short, crop; swept, curly; tail
+(long, tied back). Beards: short, full, moustache, goatee. Retired styles (women's braid, bun and
+ponytail, the long beard) stay valid in saves and are worn as a listed replacement
+(`as` in `game/src/data/appearance.ts`). Refit after any body rebuild: the sidecar records the
+body's hash.

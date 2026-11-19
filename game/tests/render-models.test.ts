@@ -58,7 +58,7 @@ describe('unit body models', () => {
   });
 
   it('every style a look can roll has a distinct piece, and both genders have a choice of cuts', () => {
-    for (const g of ['male', 'female'] as const) expect(HAIR_STYLES.filter((h) => h.genders.includes(g)).length).toBeGreaterThanOrEqual(5);
+    for (const g of ['male', 'female'] as const) expect(HAIR_STYLES.filter((h) => h.genders.includes(g) && !h.as).length).toBeGreaterThanOrEqual(5);
     expect(new Set(HAIR_STYLES.map((h) => h.id)).size).toBe(HAIR_STYLES.length);
     expect(new Set(BEARDS.map((b) => b.id)).size).toBe(BEARDS.length);
     for (const c of [...HAIR_COLORS, ...EYE_COLORS]) expect(c.color).toMatch(/^#[0-9a-f]{6}$/);
@@ -71,7 +71,10 @@ describe('unit body models', () => {
       expect(HAIR_STYLES.find((h) => h.id === l.hair)!.genders).toContain(g);
       seen.add(`h:${l.hair}`); seen.add(`b:${l.beard}`); seen.add(`c:${l.hairColor}`); seen.add(`e:${l.eyes}`);
     }
-    expect(seen.size).toBe(HAIR_STYLES.length + BEARDS.length + HAIR_COLORS.length + EYE_COLORS.length);
+    // (retired cuts and beards, those with `as`, stay valid for old saves but are never rolled)
+    const offered = HAIR_STYLES.filter((h) => !h.as).length + BEARDS.filter((b) => !b.as).length;
+    expect(seen.size).toBe(offered + HAIR_COLORS.length + EYE_COLORS.length);
+    for (const h of HAIR_STYLES) if (h.as) expect(seen.has(`h:${h.id}`)).toBe(false);
   });
 });
 
