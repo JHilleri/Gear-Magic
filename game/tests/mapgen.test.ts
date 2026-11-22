@@ -28,9 +28,9 @@ function flood(m: GeneratedMap, from: Hex, pass: (t: TerrainId) => boolean): Set
 }
 
 const DEPOSIT_TERRAIN: Record<string, TerrainId[]> = {
-  iron: ['hills', 'mountain'],
+  iron: ['hills'],
   stone: ['hills'],
-  crystal: ['crystal', 'mountain'],
+  crystal: ['crystal', 'hills'],
   fertile: ['grass', 'plains'],
 };
 
@@ -48,6 +48,7 @@ function violations(m: GeneratedMap, k: number, size: keyof typeof MAP_SIZES): s
     check(Number.isInteger(t.variant), `variant ${i}`);
     if (t.deposit) check(DEPOSIT_TERRAIN[t.deposit].includes(t.terrain), `deposit ${t.deposit} on ${t.terrain} @${i}`);
     if (t.terrain === 'crystal') check(t.deposit === 'crystal', `crystal field without deposit @${i}`);
+    if (t.terrain === 'mountain') check(t.deposit === null, `deposit on a mountain @${i}`);
   });
 
   // Starts
@@ -82,13 +83,12 @@ function violations(m: GeneratedMap, k: number, size: keyof typeof MAP_SIZES): s
   check(m.tiles.filter((t) => t.terrain === 'ruins').length === m.ruins.length, 'stray ruins tiles');
   check(new Set(m.ruins.map((r) => `${r.q},${r.r}`)).size === m.ruins.length, 'duplicate ruins');
 
-  // Connectivity: every start and ruin reachable by riders (no water, no mountains).
+  // Connectivity: every start and ruin reachable (water and mountains are impassable).
   const reach = flood(m, m.starts[0], (t) => t !== 'water' && t !== 'mountain');
   m.starts.forEach((s, si) => check(reach.has(tileIndex(s, w)), `start ${si} unreachable`));
   m.ruins.forEach((r, ri) => check(reach.has(tileIndex(r, w)), `ruin ${ri} unreachable`));
-  // ...and no dry land is stranded from the starts on foot.
-  const foot = flood(m, m.starts[0], (t) => t !== 'water');
-  m.tiles.forEach((t, i) => { if (t.terrain !== 'water') check(foot.has(i), `stranded land @${i}`); });
+  // ...and no walkable land is stranded from the starts.
+  m.tiles.forEach((t, i) => { if (t.terrain !== 'water' && t.terrain !== 'mountain') check(reach.has(i), `stranded land @${i}`); });
 
   // Crystal fields in every quadrant.
   for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {
@@ -172,10 +172,8 @@ describe('generateMap', () => {
     expect(hillIron / hills).toBeGreaterThan(0.27);
     expect(hillIron / hills).toBeLessThan(0.45);
     expect(hillStone / hills).toBeGreaterThan(0.15);
-    expect(mtnIron / mtn).toBeGreaterThan(0.4);
-    expect(mtnIron / mtn).toBeLessThan(0.6);
-    expect(mtnCrystal / mtn).toBeGreaterThan(0.04);
-    expect(mtnCrystal / mtn).toBeLessThan(0.17);
+    expect(mtn).toBeGreaterThan(0);
+    expect(mtnIron + mtnCrystal).toBe(0); // mountains are barren
     expect(fertile / farm).toBeGreaterThan(0.2);
     expect(fertile / farm).toBeLessThan(0.3);
   });

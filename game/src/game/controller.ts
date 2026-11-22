@@ -15,6 +15,7 @@ import { availableAttackKinds, canAttack, forecastCombat, tileDefense } from '..
 import { moveCost, pathCost, pathTowards, reachable, truncatePathToMp } from '../sim/pathfinding';
 import { canUseSkill, NO_SKILL_TARGET, previewSkill, skillBlocker, skillTargets } from '../sim/skills';
 import { orderEndText, orderWakeWarning } from '../sim/orders';
+import { needsResearchChoice } from '../sim/research';
 import { canCast, knownSpells, previewSpell, towerRange, towersInRange } from '../sim/spells';
 import {
   buildingAt, buildingsOf, createGame, currentFaction, deserialize, getBuilding, getUnit, serialize, unitAt, unitsOf,
@@ -1558,6 +1559,12 @@ class Controller implements GameController {
     if ((this.ui.modal && this.ui.modal !== 'levelup') || this.ui.busy) return;
     const grace = this.lastTurnFastForwarded ? END_TURN_GRACE_AFTER_FF_MS : END_TURN_GRACE_MS;
     if (!endTurnAllowed(now, this.humanTurnStartedAt, grace, prevPress)) return; // a stray second press
+    // No research project while one can be chosen: ask for it instead of ending the turn (the
+    // End Turn button reads "Research" then). endTurn() itself stays unguarded for scripts.
+    if (currentFaction(s) === this.human && needsResearchChoice(s, this.human)) {
+      this.openModal('research');
+      return;
+    }
     if (this.ui.modal === 'levelup') this.closeModal();
     void this.endTurn();
   }

@@ -537,7 +537,8 @@ export function createWorldRenderer(canvas: HTMLCanvasElement): WorldRenderer {
       createLayers();
       // zoom-aware clamp (camera.ts): the view may show at most this much ground past the map edge
       // (beyond the jagged hex outline); the near edge of the view is magnified, so keep it small
-      rts.setBounds(mr, { slack: 1 });
+      // …and a strip at the top of the screen, so the far row's units, towers and labels fit.
+      rts.setBounds(mr, { slack: 1, headroom: 0.1 });
 
       // Start over the viewer's leader (or castle, or the map centre).
       const fs = s.factions[v];

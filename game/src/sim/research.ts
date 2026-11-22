@@ -20,6 +20,12 @@ export function availableTechs(state: GameState, faction: FactionId): TechId[] {
     .map((t) => t.id);
 }
 
+/** True while `faction` has no project although something can still be researched (the turn should not end on that). */
+export function needsResearchChoice(state: GameState, faction: FactionId): boolean {
+  const fs = state.factions[faction];
+  return !!fs && fs.alive && !fs.researching && availableTechs(state, faction).length > 0;
+}
+
 export function canResearch(state: GameState, faction: FactionId, tech: TechId): string | null {
   const fs = state.factions[faction];
   if (!fs || faction === 'neutral') return 'This faction cannot research.';
@@ -32,11 +38,30 @@ export function canResearch(state: GameState, faction: FactionId, tech: TechId):
   return null;
 }
 
-/** Switch the current project (progress carries over to the new project). */
+/** Points already put into `tech`: the running total of the current project, or what was shelved. */
+export function techProgress(state: GameState, faction: FactionId, tech: TechId): number {
+  const fs = state.factions[faction];
+  if (!fs) return 0;
+  return fs.researching === tech ? fs.researchProgress : fs.researchShelved?.[tech] ?? 0;
+}
+
+/**
+ * Switch the current project. Progress belongs to its project: the one set aside keeps its
+ * points (shelved until it is resumed) and the new one starts from its own. Only surplus earned
+ * with no project at all (the overflow of a finished one) goes into the next choice.
+ */
 export function setResearch(state: GameState, faction: FactionId, tech: TechId): GameEvent[] {
   if (canResearch(state, faction, tech) !== null) return [];
   const fs = state.factions[faction];
   if (fs.researching === tech) return [];
+  const shelved = (fs.researchShelved ??= {});
+  let carried = fs.researchProgress; // surplus, when nothing was being researched
+  if (fs.researching) {
+    if (fs.researchProgress > 0) shelved[fs.researching] = fs.researchProgress;
+    carried = 0;
+  }
+  fs.researchProgress = Math.round((carried + (shelved[tech] ?? 0)) * 1000) / 1000;
+  delete shelved[tech];
   fs.researching = tech;
   // AI research choices are private; only the human's choice goes to the shared log.
   if (!fs.isHuman) return [];
@@ -46,8 +71,8 @@ export function setResearch(state: GameState, faction: FactionId, tech: TechId):
 
 /**
  * Add points; complete (possibly chaining leftover into nothing — project becomes null) and
- * emit researchCompleted. Points earned with no project are banked in researchProgress and
- * carry over into the next project.
+ * emit researchCompleted. Points earned with no project (and the overflow of a finished one) are
+ * banked in researchProgress and go into the next project chosen.
  */
 export function progressResearch(state: GameState, faction: FactionId, points: number): GameEvent[] {
   const fs = state.factions[faction];
@@ -62,6 +87,7 @@ export function progressResearch(state: GameState, faction: FactionId, points: n
   if (fs.researchProgress < def.cost) return [];
   fs.researchProgress = Math.round((fs.researchProgress - def.cost) * 1000) / 1000;
   fs.techs.push(tech);
+  if (fs.researchShelved) delete fs.researchShelved[tech];
   fs.researching = null;
   fs.stats.researched++;
   const events: GameEvent[] = [{ type: 'researchCompleted', faction, tech }];

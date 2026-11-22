@@ -31,7 +31,7 @@ export const STAT_HELP: Record<keyof UnitStats, string> = {
   armor: 'After block, takes this percentage off the damage of every strike that hits (at most 70). Spells, Firebolt, poison and starvation ignore it.',
   block: 'Flat damage taken off every strike that hits, before armor. Magic attacks and flanking strikes pass it by; so do spells, Firebolt, poison and starvation.',
   mov: 'Movement points per turn.',
-  vis: 'Vision radius in hexes (+1 on hills and mountains).',
+  vis: 'Vision radius in hexes (+1 on hills).',
 };
 
 /**

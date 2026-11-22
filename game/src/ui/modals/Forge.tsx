@@ -31,7 +31,7 @@ export function itemSummary(def: ItemDef): string {
   if (def.magicDamageMult) parts.push(`+${Math.round((def.magicDamageMult - 1) * 100)}% magic dmg`);
   if (def.attack?.firststrike) parts.push('first strike');
   if (def.attack?.vsMounted) parts.push(`+${Math.round((def.attack.vsMounted - 1) * 100)}% vs mounted`);
-  if (def.mount) parts.push('charge', 'no mountains');
+  if (def.mount) parts.push('charge');
   if (def.canBuild) parts.push('builds');
   if (def.twoHanded) parts.push('two-handed');
   return parts.join(' · ');

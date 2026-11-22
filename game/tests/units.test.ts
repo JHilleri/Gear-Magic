@@ -336,17 +336,6 @@ describe('equip / unequip', () => {
     expect(s.factions.valen.stockpile.shield).toBe(1);
   });
 
-  it('no mounting up on a mountain (a Mage Tower may stand there)', () => {
-    const { s, u } = armoryState();
-    s.factions.valen.techs.push('arcana');
-    const tower = makeTestBuilding(s, 'magetower', 'valen', at(6, 6));
-    setTerrain(s, tower.pos, 'mountain');
-    u.pos = tower.pos;
-    expect(canEquip(s, u, 'horse')).toMatch(/mountains/);
-    expect(canEquip(s, u, 'sword')).toBeNull();
-    setTerrain(s, tower.pos, 'hills');
-    expect(canEquip(s, u, 'horse')).toBeNull();
-  });
 
   it('refuses illegal equips without side effects', () => {
     const { s, u } = armoryState();

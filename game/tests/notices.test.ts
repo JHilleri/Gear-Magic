@@ -88,8 +88,8 @@ describe('level-up choices put off', () => {
 });
 
 describe('too costly this turn vs blocked', () => {
-  it('a unit with 1 MP left next to mountains: too costly, reachable next turn', () => {
-    const s = makeTestState(12, 10, 'mountain');
+  it('a unit with 1 MP left in a swamp: too costly, reachable next turn', () => {
+    const s = makeTestState(12, 10, 'swamp');
     const u = makeTestUnit(s, 'valen', at(3, 3), { mp: 1 });
     const full = pathTowards(s, u, at(6, 3))!;
     expect(full.length).toBeGreaterThan(0);

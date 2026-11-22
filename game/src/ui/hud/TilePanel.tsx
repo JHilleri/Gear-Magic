@@ -252,7 +252,7 @@ export function TilePanel() {
           <b>{impassable ? '—' : `${tdef.defense + bDefense}%`}</b>
           {bDefense > 0 && <small>+{bDefense} {bdef!.name}</small>}
         </div>
-        <div class="tp-stat" {...tip('Movement points to enter. Mounted units pay +1 in forest and swamp and cannot enter mountains.')}>
+        <div class="tp-stat" {...tip('Movement points to enter. Mounted units pay +1 in forest and swamp.')}>
           <span>Move cost</span>
           <b>{impassable ? 'Impassable' : tdef.moveCost}</b>
         </div>

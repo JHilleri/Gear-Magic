@@ -314,14 +314,19 @@ b { font-weight: 700; }
 .hud { position: absolute; inset: 0; pointer-events: none; }
 .hud.busy .tp-actions { opacity: 0.6; }
 
-/* Top bar */
+/* Top bar: docked to the top edge of the window, full width. The map starts below it (the canvas
+   is shortened by the bar's height), so the bar never covers a hex. */
+:root { --topbar-h: 3.3rem; }
+#game-root:has(.topbar) #scene { top: var(--topbar-h); height: calc(100% - var(--topbar-h)); }
 .topbar {
-  position: absolute; top: 0.4rem; left: 0.5rem; right: 0.5rem;
-  height: 3.3rem;
+  position: absolute; top: 0; left: 0; right: 0;
+  height: var(--topbar-h);
   display: flex; align-items: center; gap: 0.8rem;
-  padding: 0 0.6rem;
+  padding: 0 0.8rem;
+  border-width: 0 0 1px; border-radius: 0;
   animation: drop-in 0.5s var(--ease-out) both;
 }
+.topbar.panel::before { display: none; } /* corner filigree belongs to floating panels */
 @keyframes drop-in { from { transform: translateY(-120%); opacity: 0; } to { transform: none; opacity: 1; } }
 .res-list { display: flex; gap: 0.15rem; min-width: 0; flex: 0 1 auto; }
 .res-chip {
@@ -391,7 +396,7 @@ b { font-weight: 700; }
 @keyframes badge-bob { 50% { transform: translateY(-2px); } }
 
 /* Left column */
-.hud-left { position: absolute; top: 4.2rem; left: 0.5rem; width: 20.5rem; max-height: calc(100vh - 4.2rem - 12.8rem); display: flex; flex-direction: column; pointer-events: none; }
+.hud-left { position: absolute; top: 3.8rem; left: 0.5rem; width: 20.5rem; max-height: calc(100vh - 3.8rem - 12.8rem); display: flex; flex-direction: column; pointer-events: none; }
 .unit-panel {
   pointer-events: auto;
   padding: 0.7rem;
@@ -541,7 +546,7 @@ b { font-weight: 700; }
 .eff-chip b { color: var(--good); }
 
 /* Right column: tile panel */
-.hud-right { position: absolute; top: 4.2rem; right: 0.5rem; width: 18rem; max-height: calc(100vh - 4.2rem - 17.6rem); display: flex; flex-direction: column; pointer-events: none; }
+.hud-right { position: absolute; top: 3.8rem; right: 0.5rem; width: 18rem; max-height: calc(100vh - 3.8rem - 17.6rem); display: flex; flex-direction: column; pointer-events: none; }
 .tile-panel { pointer-events: auto; padding: 0.7rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; animation: slide-right 0.28s var(--ease-out); }
 @keyframes slide-right { from { transform: translateX(1.2rem); opacity: 0; } to { transform: none; opacity: 1; } }
 .tp-head { display: flex; align-items: center; gap: 0.6rem; }
@@ -629,6 +634,17 @@ b { font-weight: 700; }
   transform: skewX(-20deg);
 }
 .endturn.ready::after { animation: shine 2.6s ease-in-out infinite; }
+/* No research project: the button asks for one instead of ending the turn */
+.endturn.research {
+  color: #06242a;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%),
+    linear-gradient(180deg, #a6eef3 0%, #45b3c0 48%, #1b6672 100%);
+  border-color: #d3f7fa;
+  box-shadow: 0 0 0 1px #06242a, 0 0 0 3px rgba(6, 20, 24, 0.8), 0 0 1.2rem rgba(127, 224, 232, 0.45), 0 0.5rem 1.2rem rgba(0, 0, 0, 0.6), inset 0 -0.3rem 0.6rem rgba(10, 60, 70, 0.5);
+}
+.endturn.research .endturn-label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.endturn.research .endturn-label .sym { width: 1.1rem; height: 1.1rem; }
 @keyframes shine { 0% { left: -60%; } 60%, 100% { left: 130%; } }
 .endturn:hover:not(.is-disabled) { filter: brightness(1.1); }
 .endturn:active:not(.is-disabled) { transform: translateY(1px); }
@@ -1048,6 +1064,7 @@ b { font-weight: 700; }
 .tn-check .sym { width: 100%; height: 100%; }
 .tn-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.15); }
 .tn-progress span { display: block; height: 100%; background: linear-gradient(90deg, #2a8a96, #7fe0e8); }
+.tn-progress.shelved span { opacity: 0.45; }
 
 /* Spellbook */
 .spell-mana { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.7rem; }

@@ -63,7 +63,7 @@ describe('augment ranks', () => {
     expect(p.mods?.find((m) => m.id === 'berserker')?.mult).toBeCloseTo(1.5, 9);
     const archer = makeTestUnit(s, 'valen', at(1, 8), { items: ['bow'], passives: ['marksman'], ranks: { marksman: 3 } });
     const far = makeTestUnit(s, 'thorn', off(archer.pos, 2));
-    s.tiles[far.pos.r * s.width + (far.pos.q + (far.pos.r - (far.pos.r & 1)) / 2)].terrain = 'mountain'; // 60% defense
+    s.tiles[far.pos.r * s.width + (far.pos.q + (far.pos.r - (far.pos.r & 1)) / 2)].terrain = 'ruins'; // 60% defense
     expect(attackProfile(s, archer, far, 'ranged')!.hitChance).toBeCloseTo(0.7, 9); // at least 60% + 2 × 5%
   });
 

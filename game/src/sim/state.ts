@@ -114,14 +114,14 @@ function pickStartSite(state: GameState, start: Hex, type: BuildingId, taken: He
 /** Free hexes closest to `center` for spawning starting units: firm ground first, any passable hex as a fallback. */
 function freeSpawnHexes(state: GameState, center: Hex, count: number): Hex[] {
   const out: Hex[] = [];
-  const firm = (t: Tile['terrain']) => t !== 'mountain' && t !== 'shallows' && t !== 'swamp';
+  const firm = (t: Tile['terrain']) => t !== 'shallows' && t !== 'swamp';
   for (const strict of [true, false]) {
     for (const h of spiral(center, 3)) {
       if (out.length >= count) return out;
       if (hexDistance(h, center) === 0 || !inBounds(h, state.width, state.height)) continue;
       const tile = state.tiles[tileIndex(h, state.width)];
       if (!Number.isFinite(TERRAIN[tile.terrain].moveCost)) continue;
-      if (strict ? !firm(tile.terrain) : tile.terrain === 'mountain') continue;
+      if (strict && !firm(tile.terrain)) continue;
       if (unitAt(state, h) || out.some((o) => o.q === h.q && o.r === h.r)) continue;
       out.push(h);
     }

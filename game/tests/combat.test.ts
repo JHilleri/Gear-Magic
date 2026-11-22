@@ -29,7 +29,7 @@ describe('tileDefense', () => {
     expect(tileDefense(s, a, a.pos)).toBe(40);
     setTerrain(s, a.pos, 'swamp');
     expect(tileDefense(s, a, a.pos)).toBe(20);
-    setTerrain(s, a.pos, 'mountain');
+    setTerrain(s, a.pos, 'ruins');
     expect(tileDefense(s, a, a.pos)).toBe(60);
   });
 
@@ -40,7 +40,7 @@ describe('tileDefense', () => {
     // An enemy standing on our castle gets no bonus.
     expect(tileDefense(s, d, a.pos)).toBe(40);
     const w = makeTestBuilding(s, 'wall', 'thorn', d.pos, { level: 3 });
-    setTerrain(s, d.pos, 'mountain');
+    setTerrain(s, d.pos, 'ruins');
     expect(tileDefense(s, d, d.pos)).toBe(90); // 60 + 40 clamped
     w.buildLeft = 2; // construction site: no bonus
     expect(tileDefense(s, d, d.pos)).toBe(60);
@@ -102,7 +102,7 @@ describe('attackProfile', () => {
 
   it('magic always 70% and ring boosts magic', () => {
     const { s, a, d } = duel({ a: { items: ['staff', 'ring'] }, dist: 2 });
-    setTerrain(s, d.pos, 'mountain');
+    setTerrain(s, d.pos, 'ruins');
     const p = attackProfile(s, a, d, 'magic')!;
     expect(p.hitChance).toBeCloseTo(0.7);
     // int 3 + staff 2 + ring 2 = 7 → 8 + 3 = 11 × 1.15 = 12.65 → 13
@@ -123,7 +123,7 @@ describe('attackProfile', () => {
 
   it('marksman floors ranged hit chance at 60%', () => {
     const { s, a, d } = duel({ a: { items: ['bow'] }, dist: 2 });
-    setTerrain(s, d.pos, 'mountain');
+    setTerrain(s, d.pos, 'ruins');
     expect(attackProfile(s, a, d, 'ranged')!.hitChance).toBeCloseTo(0.4);
     a.passives.push('marksman');
     expect(attackProfile(s, a, d, 'ranged')!.hitChance).toBeCloseTo(0.6);

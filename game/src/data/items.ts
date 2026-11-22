@@ -83,7 +83,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   horse: {
     id: 'horse', name: 'Warmount', slot: 'mount', cost: { food: 10, gold: 6, iron: 2 }, unlock: 'horsemanship',
     stats: { mov: 3 }, mount: true,
-    description: '+3 movement. Charge: +25% melee damage when attacking from flat terrain. −10% defense in forest, hills and swamp. Cannot enter mountains. (Humans ride warhorses, orcs dire wolves, the undead nightmares.)',
+    description: '+3 movement. Charge: +25% melee damage when attacking from flat terrain. −10% defense in forest, hills and swamp. (Humans ride warhorses, orcs dire wolves, the undead nightmares.)',
     icon: 'items/horse.png',
   },
 };

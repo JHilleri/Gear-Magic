@@ -47,13 +47,10 @@ describe('computeVisibility', () => {
     expect(s.factions.valen.explored.every((v) => v === 0 || v === 1)).toBe(true);
   });
 
-  it('hills and mountains extend sight by one', () => {
+  it('hills extend sight by one', () => {
     const s = fogged();
     const u = makeTestUnit(s, 'valen', at(10, 10));
     setTerrain(s, u.pos, 'hills');
-    computeVisibility(s, 'valen');
-    expectDisc(s, visibleSet(s, 'valen'), [{ c: u.pos, r: COMMONER_STATS.vis + 1 }]);
-    setTerrain(s, u.pos, 'mountain');
     computeVisibility(s, 'valen');
     expectDisc(s, visibleSet(s, 'valen'), [{ c: u.pos, r: COMMONER_STATS.vis + 1 }]);
   });

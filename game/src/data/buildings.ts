@@ -1,6 +1,6 @@
 import type { BuildingDef, BuildingId } from '../core/types';
 
-const LAND = ['grass', 'plains', 'forest', 'hills', 'mountain', 'swamp', 'crystal'] as const;
+const LAND = ['grass', 'plains', 'forest', 'hills', 'swamp', 'crystal'] as const;
 const OPEN = ['grass', 'plains', 'hills', 'crystal'] as const;
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
@@ -30,9 +30,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     description: 'Woodcutters fell trees for timber. Must be built in a forest.', icon: 'buildings/lumber.png', model: 'lumber',
   },
   quarry: {
-    id: 'quarry', name: 'Quarry', terrains: ['hills', 'mountain'], output: { stone: 3 },
+    id: 'quarry', name: 'Quarry', terrains: ['hills'], output: { stone: 3 },
     cost: { wood: 8, gold: 6 }, buildPoints: 2, unlock: null, territoryRadius: 1, maxLevel: 3,
-    description: 'Cuts stone from hills and mountains.', icon: 'buildings/quarry.png', model: 'quarry',
+    description: 'Cuts stone from hills.', icon: 'buildings/quarry.png', model: 'quarry',
   },
   forge: {
     id: 'forge', name: 'Forge', terrains: [...OPEN], output: {},
@@ -48,12 +48,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     icon: 'buildings/training.png', model: 'training',
   },
   mine: {
-    id: 'mine', name: 'Iron Mine', terrains: ['hills', 'mountain'], deposit: 'iron', output: { iron: 2 },
+    id: 'mine', name: 'Iron Mine', terrains: ['hills'], deposit: 'iron', output: { iron: 2 },
     cost: { wood: 10, stone: 8, gold: 8 }, buildPoints: 3, unlock: 'mining', territoryRadius: 1, maxLevel: 3,
     description: 'Extracts iron ore. Requires an iron deposit.', icon: 'buildings/mine.png', model: 'mine',
   },
   crystalmine: {
-    id: 'crystalmine', name: 'Crystal Mine', terrains: ['crystal', 'mountain', 'hills'], deposit: 'crystal', output: { crystal: 2 },
+    id: 'crystalmine', name: 'Crystal Mine', terrains: ['crystal', 'hills'], deposit: 'crystal', output: { crystal: 2 },
     cost: { wood: 12, stone: 10, iron: 2, gold: 8 }, buildPoints: 3, unlock: 'crystallore', territoryRadius: 1, maxLevel: 3,
     description: 'Harvests aether crystals for magic. Requires a crystal deposit.', icon: 'buildings/crystalmine.png', model: 'crystalmine',
   },
@@ -63,7 +63,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     description: 'Scholars produce research points.', icon: 'buildings/library.png', model: 'library',
   },
   magetower: {
-    id: 'magetower', name: 'Mage Tower', terrains: ['grass', 'plains', 'forest', 'hills', 'mountain', 'crystal'], output: { mana: 2 },
+    id: 'magetower', name: 'Mage Tower', terrains: ['grass', 'plains', 'forest', 'hills', 'crystal'], output: { mana: 2 },
     cost: { stone: 18, crystal: 10, gold: 16 }, buildPoints: 4, unlock: 'arcana', territoryRadius: 1, armory: true,
     recruits: ['apprentice', 'battlemage'], xpPerTurn: { cat: 'magic', amount: 3 }, maxLevel: 3,
     description: 'Produces mana and channels global spells within its range (a mage inside extends the range). Units inside gain 3 magic XP per turn (5 at level 2, 6 at level 3). Recruits mages.',

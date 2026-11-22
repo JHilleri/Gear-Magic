@@ -48,12 +48,11 @@ export function giveXp(state: GameState, unit: Unit | null | undefined, cat: XpC
   return grantXp(state, unit, cat, amount);
 }
 
-/** Terrain passable for a unit without one (spawns): finite move cost, mounts not on mountains. */
-export function passableForSpawn(state: GameState, h: Hex, mounted: boolean): boolean {
+/** Terrain passable for a unit without one (spawns): finite move cost (no water, no mountains). */
+export function passableForSpawn(state: GameState, h: Hex, _mounted: boolean): boolean {
   if (!inBounds(h, state.width, state.height)) return false;
   const t = state.tiles[tileIndex(h, state.width)];
   if (!t || !Number.isFinite(TERRAIN[t.terrain].moveCost)) return false;
-  if (mounted && t.terrain === 'mountain') return false;
   return true;
 }
 

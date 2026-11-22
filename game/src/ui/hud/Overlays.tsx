@@ -12,6 +12,7 @@ import { TERRAIN } from '../../data/terrain';
 import { tileDefense } from '../../sim/combat';
 import { mainAttackKind } from '../../sim/units';
 import { skillRange } from '../../sim/skills';
+import { needsResearchChoice } from '../../sim/research';
 import { unitsAtWork, unitsAwaitingOrders } from '../../game/duty';
 import { Kbd } from '../common';
 import { useUi } from '../ctx';
@@ -178,6 +179,9 @@ export function EndTurnBox() {
   const choices = leveling.reduce((a, u) => a + u.pendingLevelUps, 0);
   const sel = unitById(s, selectedUnitId(s, ui));
   const nextLevel = sel && sel.faction === viewer && sel.pendingLevelUps > 0 ? sel : leveling[0];
+  // No project while something can still be researched: the button asks for one instead of
+  // ending the turn, so research points are never left without a project by oversight.
+  const pickResearch = my && safe(() => needsResearchChoice(s, viewer), false);
   return (
     <div class="endturn-box">
       <div class="et-pills">
@@ -192,14 +196,22 @@ export function EndTurnBox() {
           <Sym name="recruit" /><span>Next unit</span>{idle > 0 && <span class="count">{idle}</span>}
         </button>
       </div>
-      <button type="button" class={cls('endturn', !my && !enemyPlaying && 'is-disabled', !my && enemyPlaying && 'enemy', my && idle === 0 && 'ready')}
-        aria-disabled={!my && !enemyPlaying}
-        onClick={my || enemyPlaying ? () => store.requestEndTurn() : undefined}
-        {...tip(my ? <span>{myTip} <Kbd k="Space" /></span>
-          : enemyPlaying ? <span>Fast-forward the enemy turn <Kbd k="Space" /></span> : 'Waiting for other factions.', 'top')}>
-        <span class="endturn-label">{label}</span>
-        <span class="endturn-sub">{my ? (idle > 0 ? `${idle} idle` : 'Ready') : enemyPlaying ? '▸▸ Skip' : <span class="dots"><i /><i /><i /></span>}</span>
-      </button>
+      {pickResearch ? (
+        <button type="button" class="endturn research ready" onClick={() => store.openModal('research')}
+          {...tip(<span>No research project. Choose one before ending the turn <Kbd k="Space" /></span>, 'top')}>
+          <span class="endturn-label"><Sym name="research" />Research</span>
+          <span class="endturn-sub">Choose a project</span>
+        </button>
+      ) : (
+        <button type="button" class={cls('endturn', !my && !enemyPlaying && 'is-disabled', !my && enemyPlaying && 'enemy', my && idle === 0 && 'ready')}
+          aria-disabled={!my && !enemyPlaying}
+          onClick={my || enemyPlaying ? () => store.requestEndTurn() : undefined}
+          {...tip(my ? <span>{myTip} <Kbd k="Space" /></span>
+            : enemyPlaying ? <span>Fast-forward the enemy turn <Kbd k="Space" /></span> : 'Waiting for other factions.', 'top')}>
+          <span class="endturn-label">{label}</span>
+          <span class="endturn-sub">{my ? (idle > 0 ? `${idle} idle` : 'Ready') : enemyPlaying ? '▸▸ Skip' : <span class="dots"><i /><i /><i /></span>}</span>
+        </button>
+      )}
     </div>
   );
 }

@@ -3,7 +3,8 @@
 // the horizon when close, smooth Q/E rotation, focus easing, inertia, map clamping and shake.
 // The clamp follows the zoom: the target is kept where the view's ground footprint (edge
 // midpoints) stays within the map plus a small slack, so panning never fills the screen with void;
-// on an axis where the view is wider than the map, the map is centred instead.
+// on an axis where the view is wider than the map, the map is centred instead. The far (screen-top)
+// edge gets extra headroom, so what stands on the last row (units, towers, labels) fits on screen.
 import * as THREE from 'three';
 import type { WorldRect } from './fow';
 
@@ -40,6 +41,8 @@ export class RtsCamera {
   /** Playable map rectangle (world) and how far past it the view may show. */
   private bounds: WorldRect = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
   private slack = 2.5;
+  /** Share of the screen height that may show ground past the map at the far (top) edge. */
+  private headroom = 0;
   private focusAnim: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; distFrom: number; distTo: number } | null = null;
   private shakeAmt = 0;
   private shakeT = 0;
@@ -88,19 +91,25 @@ export class RtsCamera {
 
   setHeightFn(fn: (x: number, z: number) => number): void { this.heightAt = fn; }
 
-  /** `r`: the map rectangle; `slack`: world units of off-map ground the view may show at an edge. */
-  setBounds(r: WorldRect, opts: { slack?: number } = {}): void {
+  /**
+   * `r`: the map rectangle; `slack`: world units of off-map ground the view may show at an edge;
+   * `headroom`: share of the screen height (0–0.45) the map's far edge may come down from the top
+   * of the screen, so the tall things on the last row are not cut off.
+   */
+  setBounds(r: WorldRect, opts: { slack?: number; headroom?: number } = {}): void {
     this.bounds = { ...r };
     if (opts.slack !== undefined) this.slack = opts.slack;
+    if (opts.headroom !== undefined) this.headroom = THREE.MathUtils.clamp(opts.headroom, 0, 0.45);
     this.clampTarget();
   }
 
   /**
    * Ground footprint of the view around the target, as world x/z offsets of the four screen-edge
    * midpoints (top, bottom, left, right) intersected with the target's ground plane. Analytic (no
-   * matrices), so it can be evaluated for a zoom the camera has not reached yet.
+   * matrices), so it can be evaluated for a zoom the camera has not reached yet. `top` is the NDC
+   * height of the "top" sample (1 = the screen edge; lower = a line that far below it).
    */
-  viewOffsets(dist = this.dist, yaw = this.yaw): { oxMin: number; oxMax: number; ozMin: number; ozMax: number } {
+  viewOffsets(dist = this.dist, yaw = this.yaw, top = 1): { oxMin: number; oxMax: number; ozMin: number; ozMax: number } {
     const p = this.pitch(dist);
     const cp = Math.cos(p), sp = Math.sin(p);
     const Z = new THREE.Vector3(Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp); // camera backward
@@ -111,7 +120,7 @@ export class RtsCamera {
     const h = sp * dist;
     const r = { oxMin: Infinity, oxMax: -Infinity, ozMin: Infinity, ozMax: -Infinity };
     const w = new THREE.Vector3();
-    for (const [sx, sy] of [[0, 1], [0, -1], [-1, 0], [1, 0]]) {
+    for (const [sx, sy] of [[0, top], [0, -1], [-1, 0], [1, 0]]) {
       w.copy(X).multiplyScalar(sx * tanH * aspect).addScaledVector(Y, sy * tanH).sub(Z);
       let ox: number, oz: number;
       const camX = Z.x * dist, camZ = Z.z * dist; // camera relative to the target
@@ -132,7 +141,7 @@ export class RtsCamera {
 
   /** Target clamp rectangle for a zoom level (see the header). */
   effectiveBounds(dist = this.dist, yaw = this.yaw): WorldRect {
-    const b = this.bounds, o = this.viewOffsets(dist, yaw), k = this.slack;
+    const b = this.bounds, o = this.viewOffsets(dist, yaw, 1 - 2 * this.headroom), k = this.slack;
     let minX = b.minX - k - o.oxMin, maxX = b.maxX + k - o.oxMax;
     let minZ = b.minZ - k - o.ozMin, maxZ = b.maxZ + k - o.ozMax;
     if (minX > maxX) minX = maxX = (minX + maxX) / 2;

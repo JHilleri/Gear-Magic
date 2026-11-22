@@ -514,7 +514,7 @@ function startQuality(c: Ctx, i: number): number {
     const d = dist(g, i, j);
     if (t === 'forest') forest++;
     else if (t === 'hills') { hills++; ore++; }
-    else if (t === 'mountain') { ore++; mtn++; }
+    else if (t === 'mountain') mtn++;
     else if (t === 'grass' || t === 'plains') { farm++; if (d <= 2) near++; }
     else if (t === 'swamp') swamp++;
     else if (isWet(t)) wet++;
@@ -633,8 +633,7 @@ function fixupStart(c: Ctx, s: number, protectedTiles: Set<number>): void {
   }
   // Hills for a quarry and a mine (at least one hill, two ore-bearing hexes).
   const hills = count((t) => t === 'hills');
-  const ore = count((t) => t === 'hills' || t === 'mountain');
-  const needHills = Math.max(hills < 1 ? 1 : 0, 2 - ore);
+  const needHills = Math.max(0, 2 - hills);
   if (needHills > 0) {
     convert('hills', needHills,
       area.filter((j) => spare(j) && (FLAT_FARMLAND.has(T[j]) || T[j] === 'forest' || T[j] === 'swamp')),
@@ -721,9 +720,10 @@ function carveCorridor(c: Ctx, pass: (t: TerrainId) => boolean, lab: Int32Array,
 
 function ensureConnectivity(c: Ctx, starts: number[], ruins: number[]): void {
   const { g, T } = c;
-  // 1) No stranded islands: every dry patch reachable on foot (tiny islets drown into shallows).
-  for (let guard = 0; guard < 64; guard++) {
-    const foot = (t: TerrainId) => t !== 'water';
+  // 1) No stranded pockets: every patch of open ground reachable on foot (mountains and deep
+  //    water both block). Tiny pockets close up; larger ones get a pass or a ford.
+  for (let guard = 0; guard < 400; guard++) {
+    const foot = isOpenPassable;
     const lab = components(g, (i) => foot(T[i]));
     const main = lab[starts[0]];
     const sizes = new Map<number, number>();
@@ -735,12 +735,14 @@ function ensureConnectivity(c: Ctx, starts: number[], ruins: number[]): void {
     for (let i = 0; i < g.n; i++) if (lab[i] === lab[other]) members.push(i);
     const special = members.some((i) => starts.includes(i) || ruins.includes(i) || T[i] === 'crystal');
     if (members.length <= 2 && !special) {
-      for (const i of members) T[i] = 'water'; // a rock in the lake, not worth a ford
+      // A rock in the lake drowns; a dell walled in by peaks becomes one of them.
+      const wet = members.some((i) => neighborsOf(g, i).some((j) => T[j] === 'water'));
+      for (const i of members) T[i] = wet ? 'water' : 'mountain';
     } else {
       carveCorridor(c, foot, lab, main, other);
     }
   }
-  // 2) Every start and ruin reachable by every unit, riders included (no mountains, no water).
+  // 2) Every start and ruin reachable by every unit (belt and braces after step 1).
   for (const target of [...starts.slice(1), ...ruins]) {
     for (let guard = 0; guard < 4; guard++) {
       const lab = components(g, (i) => isOpenPassable(T[i]));
@@ -761,10 +763,6 @@ function placeDeposits(c: Ctx, starts: number[]): void {
       case 'hills':
         if (r < 0.35) dep[i] = 'iron';
         else if (r < 0.35 + 0.65 * 0.45) dep[i] = 'stone';
-        break;
-      case 'mountain':
-        if (r < 0.5) dep[i] = 'iron';
-        else if (r < 0.6) dep[i] = 'crystal';
         break;
       case 'crystal':
         dep[i] = 'crystal';
@@ -787,8 +785,8 @@ function placeDeposits(c: Ctx, starts: number[]): void {
     const area = within(g, s, START_RADIUS).filter((j) => j !== s);
     if (!area.some((j) => dep[j] === 'iron')) {
       // Promise of iron: prefer a hill at a comfortable distance.
-      const ore = area.filter((j) => T[j] === 'hills' || T[j] === 'mountain')
-        .sort((a, b) => (T[a] === 'hills' ? 0 : 1) - (T[b] === 'hills' ? 0 : 1) || Math.abs(dist(g, s, a) - 3.5) - Math.abs(dist(g, s, b) - 3.5));
+      const ore = area.filter((j) => T[j] === 'hills')
+        .sort((a, b) => Math.abs(dist(g, s, a) - 3.5) - Math.abs(dist(g, s, b) - 3.5));
       if (ore.length > 0) dep[ore[0]] = 'iron';
     }
     // And at least one fertile field next to the castle.

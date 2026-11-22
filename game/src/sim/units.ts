@@ -386,8 +386,6 @@ export function canEquip(state: GameState, unit: Unit, item: ItemId): string | n
   if (unit.equipment[def.slot] === item) return `${def.name} is already equipped.`;
   const main = unit.equipment.main ? ITEMS[unit.equipment.main] : undefined;
   if (def.slot === 'off' && main?.twoHanded) return `Cannot use a ${def.name} with a two-handed ${main.name}.`;
-  // Riders cannot enter mountains, so they cannot mount up on one either (a mountain Mage Tower).
-  if (def.mount && state.tiles[tileIndex(unit.pos, state.width)]?.terrain === 'mountain') return 'Mounts cannot stand on mountains.';
   const armory = armoryUnder(state, unit);
   if (typeof armory === 'string') return armory;
   return null;

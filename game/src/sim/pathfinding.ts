@@ -61,7 +61,6 @@ function terrainCost(terrain: TerrainId, mounted: boolean, pathfinder: boolean):
   if (!Number.isFinite(c)) return Infinity;
   if (pathfinder && (terrain === 'forest' || terrain === 'hills')) c = 1;
   if (mounted) {
-    if (terrain === 'mountain') return Infinity;
     if (terrain === 'forest' || terrain === 'swamp') c += 1;
   }
   return c;
@@ -284,7 +283,7 @@ export function truncatePathToMp(state: GameState, unit: Unit, path: Hex[], opts
 /**
  * Multi-turn A* toward `goal` ignoring current mp and ZOC but avoiding impassable and
  * enemy-occupied hexes (goal itself may be occupied). Returns full path (excl. start) or null.
- * If the goal's terrain is impassable for this unit (e.g. a mountain for a rider), the path
+ * If the goal's terrain is impassable for this unit (a mountain, deep water), the path
  * ends on the cheapest passable hex adjacent to it instead.
  */
 export function pathTowards(state: GameState, unit: Unit, goal: Hex, maxNodes?: number, opts?: PathOptions): Hex[] | null {

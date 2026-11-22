@@ -85,14 +85,14 @@ poisonImmune; the rules in `sim/houses.ts`, `sim/elites.ts`):
 | `plains` | 1 | 40 | 0.0 | dry grass |
 | `forest` | 2 | 50 | 0.05 | wood; lumber camp |
 | `hills` | 2 | 50 | 0.35 | stone; quarry; mine if iron |
-| `mountain` | 3 | 60 | 1.1 | impassable to mounted units; iron/crystal deposits |
+| `mountain` | ∞ | — | 1.1 | impassable to every unit; no buildings, no deposits |
 | `swamp` | 3 | 20 | -0.05 | |
 | `shallows` | 3 | 20 | -0.18 | ford; no buildings |
 | `water` | ∞ | — | -0.35 | impassable lake |
 | `crystal` | 1 | 40 | 0.05 | crystal field: crystal deposit always |
 | `ruins` | 1 | 60 | 0.05 | first visit: explore XP + loot; neutral monsters spawn nearby |
 
-* Deposits (`DepositId`): `iron` (hills/mountain), `crystal` (crystal/mountain),
+* Deposits (`DepositId`): `iron` (hills), `crystal` (crystal),
   `stone` (hills), `fertile` (grass/plains). A deposit is shown as a prop on the tile.
 * Generation (`sim/mapgen.ts`): seeded value-noise height + moisture → terrain; lakes
   where height is low; mountain ridges; 1–2 crystal fields per quadrant; 6–10 ruins.
@@ -155,7 +155,7 @@ orcs their +5 HP, and its recorded +Max HP and +Armor picks are brought to the c
 | `robe` Mage Robe | body | +5% armor, +2 int, +1 mana/turn | 3 crystal 4 gold | Arcana |
 | `amulet` Amulet of Vigor | trinket | +10 maxHp, regen +3 | 3 crystal 6 gold | Jewelcraft |
 | `ring` Ring of Focus | trinket | +2 int, +15% magic dmg | 4 crystal 4 gold | Jewelcraft |
-| `horse` Warhorse (race: wolf for orc, nightmare for undead — same item, different model) | mount | +3 mov, +25% melee when attacking from flat terrain (*charge*), −10 defense in forest/hills/swamp, cannot enter mountain | 10 food 6 gold 2 iron | Horsemanship |
+| `horse` Warhorse (race: wolf for orc, nightmare for undead — same item, different model) | mount | +3 mov, +25% melee when attacking from flat terrain (*charge*), −10 defense in forest/hills/swamp | 10 food 6 gold 2 iron | Horsemanship |
 
 Items are crafted at a **Forge** into the faction **stockpile** (instant, costs
 resources; a forge can craft `forgeLevel + 1` items per turn). A unit standing on an
@@ -209,7 +209,7 @@ and does meet block and armor.
 Movement points per turn = `mov`. A* over passable terrain with move costs. Entering a
 hex adjacent to an enemy unit ends movement (ZOC) unless the unit has *skirmisher*.
 Units cannot pass through enemies. Own units can be passed through but not stacked.
-Mounted units: mountain impassable; forest/swamp cost +1.
+Mountains are impassable to all units. Mounted units: forest/swamp cost +1.
 
 ### 4.7 Experience & levels (`sim/progression.ts`)
 Seven XP categories (`XP_CATEGORIES` in `data/skills.ts`), so a unit's trade shapes its level-ups
@@ -454,7 +454,7 @@ to the older building.
 | `house` | grass/plains/forest/hills | 2 gold | 10 wood 6 stone 6 gold | 2 | start | recruit Commoner/Builder; heals +6 |
 | `farm` | grass/plains (+1 on fertile) | 3 food | 8 wood 6 gold | 2 | start | |
 | `lumber` Lumber Camp | forest | 3 wood | 8 gold 4 stone | 2 | start | |
-| `quarry` | hills/mountain | 3 stone | 8 wood 6 gold | 2 | start | |
+| `quarry` | hills | 3 stone | 8 wood 6 gold | 2 | start | |
 | `forge` | grass/plains/hills/crystal | — | 14 stone 8 wood 4 iron 8 gold | 3 | start | crafting; armory |
 | `training` Training Ground | grass/plains | — | 12 wood 14 gold | 3 | start | +5/+8/+10 melee XP (by level) to units on it (ranged XP for a unit whose main weapon is ranged); recruit commoners/fighters/archers |
 | `mine` | iron deposit | 2 iron | 10 wood 8 stone 8 gold | 3 | Mining | |

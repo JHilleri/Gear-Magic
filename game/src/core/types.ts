@@ -379,7 +379,10 @@ export interface FactionState {
   stockpile: Partial<Record<ItemId, number>>;
   techs: TechId[];
   researching: TechId | null;
+  /** Points on the current project (with no project: surplus waiting for the next one). */
   researchProgress: number;
+  /** Progress left on projects that were set aside; it comes back when one is resumed. */
+  researchShelved?: Partial<Record<TechId, number>>;
   spellCooldowns: Partial<Record<SpellId, number>>;
   explored: number[];        // packed bitset-ish: 1 per tile index (0/1)
   visible: number[];         // 0/1 per tile index (recomputed)

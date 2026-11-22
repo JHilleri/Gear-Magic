@@ -26,16 +26,16 @@ function markRadius(out: number[], c: Hex, radius: number, w: number, h: number)
   }
 }
 
-/** How far a unit sees from where it stands: its vision stat, +1 on hills or a mountain. */
+/** How far a unit sees from where it stands: its vision stat, +1 on hills. */
 export function unitSightRadius(state: GameState, u: Unit): number {
   const t = inBounds(u.pos, state.width, state.height) ? state.tiles[tileIndex(u.pos, state.width)]?.terrain : undefined;
-  const bonus = t === 'hills' || t === 'mountain' ? 1 : 0;
+  const bonus = t === 'hills' ? 1 : 0;
   return effectiveStats(state, u).vis + bonus;
 }
 
 /**
  * Recompute `factions[f].visible` (units' vision radius, buildings radius 2, watchtower
- * bonus, farsight areas; mountains/hills give +1 vision to a unit standing on them) and OR
+ * bonus, farsight areas; hills give +1 vision to a unit standing on them) and OR
  * it into `explored`. Returns the number of newly explored tiles.
  */
 export function computeVisibility(state: GameState, faction: FactionId): number {

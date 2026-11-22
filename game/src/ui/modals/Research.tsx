@@ -6,7 +6,7 @@ import { PRESET_LIST } from '../../data/presets';
 import { TECH_LIST, TECHS } from '../../data/research';
 import { SPELLS } from '../../data/spells';
 import { factionIncome } from '../../sim/economy';
-import { availableTechs } from '../../sim/research';
+import { availableTechs, techProgress } from '../../sim/research';
 import { Bar, TipCard } from '../common';
 import { act, useUi } from '../ctx';
 import { Icon, ResIcon, Sym } from '../icons';
@@ -92,7 +92,7 @@ export function ResearchModal() {
             <div class="rc-eta">{Number.isFinite(turnsFor(cur.cost, fs.researchProgress)) ? <><b>{turnsFor(cur.cost, fs.researchProgress)}</b><small>turns</small></> : <small>No research income</small>}</div>
           </>
         ) : (
-          <><Sym name="research" /><span>Choose a technology to research. Progress carries over if you switch.</span></>
+          <><Sym name="research" /><span>Choose a technology to research. A project you set aside keeps its progress until you return to it.{fs.researchProgress > 0 ? ` ${fmt(fs.researchProgress)} surplus points go into your next choice.` : ''}</span></>
         )}
       </div>
 
@@ -124,8 +124,10 @@ export function ResearchModal() {
             const isAvail = !isDone && avail.has(t.id);
             const state = isDone ? 'done' : isCur ? 'current' : isAvail ? 'available' : 'locked';
             const missing = t.requires.filter((r) => !done.has(r));
-            // Progress is one pool that carries over on a switch, so every estimate starts from it.
-            const turns = turnsFor(t.cost, fs.researchProgress);
+            // Progress belongs to its project: what this one already holds (running or shelved),
+            // plus the surplus that goes into the next choice when nothing is being researched.
+            const prog = safe(() => techProgress(s, f, t.id), 0);
+            const turns = turnsFor(t.cost, prog + (cur ? 0 : fs.researchProgress));
             const lines = unlockLines(t, done);
             const body = () => (
               <TipCard icon={<Icon k={t.icon} size={40} />} title={t.name}
@@ -142,7 +144,8 @@ export function ResearchModal() {
                   ))}</div>
                 )}
                 {isDone && <div class="tip-note t-good">Researched</div>}
-                {isAvail && !isCur && my && <div class="tip-note t-gold">Click to research{fs.researching ? ' (progress carries over)' : ''}</div>}
+                {!isDone && !isCur && prog > 0 && <div class="tip-note t-dim">{fmt(prog)} / {t.cost} already researched</div>}
+                {isAvail && !isCur && my && <div class="tip-note t-gold">Click to research{cur ? ` (${cur.name} keeps its progress)` : ''}</div>}
               </TipCard>
             );
             return (
@@ -156,11 +159,11 @@ export function ResearchModal() {
                     {isDone ? <span class="t-good">Researched</span>
                       : isCur ? <span>{fmt(fs.researchProgress)} / {t.cost}</span>
                         : missing.length ? <span><Sym name="lock" /> {missing.map((r) => TECHS[r].name).join(', ')}</span>
-                          : <span><ResIcon r="research" size={13} /> {t.cost}{Number.isFinite(turns) ? ` · ${turns}t` : ''}</span>}
+                          : <span><ResIcon r="research" size={13} /> {prog > 0 ? `${fmt(prog)} / ` : ''}{t.cost}{Number.isFinite(turns) ? ` · ${turns}t` : ''}</span>}
                   </span>
                 </span>
                 {isDone && <span class="tn-check"><Sym name="check" /></span>}
-                {isCur && <span class="tn-progress"><span style={{ width: `${Math.min(100, (fs.researchProgress / t.cost) * 100)}%` }} /></span>}
+                {!isDone && (isCur || prog > 0) && <span class={cls('tn-progress', !isCur && 'shelved')}><span style={{ width: `${Math.min(100, (prog / t.cost) * 100)}%` }} /></span>}
               </button>
             );
           })}

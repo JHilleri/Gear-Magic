@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeTestState, makeTestUnit, at } from './helpers';
 import {
   hasTech, availableTechs, canResearch, setResearch, progressResearch, itemUnlocked, buildingUnlocked,
-  presetUnlocked, resourceMult, techDamageMult, researchRemaining,
-} from '../src/sim/research';
+  presetUnlocked, resourceMult, techDamageMult, researchRemaining, techProgress } from '../src/sim/research';
 import { TECH_LIST } from '../src/data/research';
 
 describe('research', () => {
@@ -31,7 +30,7 @@ describe('research', () => {
     expect(canResearch(s, 'thorn', 'writing')).toMatch(/eliminated/);
   });
 
-  it('switching projects keeps progress; completion leaves leftovers banked', () => {
+  it('progress stays with its project on a switch; completion leaves leftovers banked', () => {
     const s = makeTestState();
     const fs = s.factions.valen;
     const ev = setResearch(s, 'valen', 'mining');
@@ -39,9 +38,19 @@ describe('research', () => {
     expect(ev.some((e) => e.type === 'log')).toBe(true);
     progressResearch(s, 'valen', 20);
     setResearch(s, 'valen', 'writing');
+    // Mining keeps its 20 points; Writing starts from nothing.
+    expect(fs.researchProgress).toBe(0);
+    expect(techProgress(s, 'valen', 'mining')).toBe(20);
+    expect(researchRemaining(s, 'valen')).toBe(30);
+    progressResearch(s, 'valen', 12);
+    // Going back picks Mining up where it was left, and shelves Writing in turn.
+    setResearch(s, 'valen', 'mining');
     expect(fs.researchProgress).toBe(20);
-    expect(researchRemaining(s, 'valen')).toBe(10);
-    const done = progressResearch(s, 'valen', 15);
+    expect(techProgress(s, 'valen', 'writing')).toBe(12);
+    setResearch(s, 'valen', 'writing');
+    expect(fs.researchProgress).toBe(12);
+    expect(techProgress(s, 'valen', 'mining')).toBe(20);
+    const done = progressResearch(s, 'valen', 23);
     expect(done[0]).toEqual({ type: 'researchCompleted', faction: 'valen', tech: 'writing' });
     expect(fs.techs).toEqual(['writing']);
     expect(fs.researching).toBeNull();
@@ -50,11 +59,13 @@ describe('research', () => {
     // Points with no project are banked...
     expect(progressResearch(s, 'valen', 40)).toEqual([]);
     expect(fs.researchProgress).toBe(45);
-    // ...and complete the next project as soon as it is chosen and progressed.
+    // ...and go into the next project chosen, on top of what it had (45 + 20 shelved, cost 30).
     setResearch(s, 'valen', 'mining');
+    expect(fs.researchProgress).toBe(65);
     const ev2 = progressResearch(s, 'valen', 0);
     expect(ev2[0]).toEqual({ type: 'researchCompleted', faction: 'valen', tech: 'mining' });
-    expect(fs.researchProgress).toBe(15);
+    expect(fs.researchProgress).toBe(35);
+    expect(techProgress(s, 'valen', 'mining')).toBe(0);
   });
 
   it('refuses illegal projects and keeps AI choices out of the log', () => {

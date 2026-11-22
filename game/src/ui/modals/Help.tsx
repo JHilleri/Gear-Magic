@@ -86,7 +86,7 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
   {
     id: 'move', title: 'Movement & healing', icon: 'items/horse.png', body: [
       `Terrain: ${moveLine}.`,
-      'Mounted units cannot enter mountains and pay +1 in forest and swamp; the Pathfinder passive makes forest and hills cost 1. Entering a hex next to an enemy ends movement (zone of control) unless the unit is a Skirmisher.',
+      'Mountains and deep water are impassable to everyone, and nothing can be built on them. Mounted units pay +1 in forest and swamp; the Pathfinder passive makes forest and hills cost 1. Entering a hex next to an enemy ends movement (zone of control) unless the unit is a Skirmisher.',
       `Healing at the start of your turn: +${REST_HEAL} HP for a unit that neither moved nor fought last turn; standing on your castle +${healOf('castle')}, a shrine +${healOf('shrine')}, a house +${healOf('house')}; Regeneration +${REGEN_HEAL}.`,
       `Poison deals ${POISON_DAMAGE} damage a turn (never fatal) until cured on a castle or shrine, or by Healing Light / Mend.`,
       `Standing orders keep a unit still without asking every turn: Rest until healed (Y) lasts until it is whole again or a hostile comes within ${HEAL_ORDER_ALERT} hexes; Sentry (V) lasts until a hostile comes into its sight. Being attacked ends either. Tab skips units under orders.`,
@@ -96,7 +96,7 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
     id: 'combat', title: 'Combat', icon: 'skills/stat_str.png', body: [
       'Melee attacks an adjacent enemy; ranged and magic reach 2 hexes. The defender strikes back with an attack of the same kind if it has one in range. Strikes alternate; first strike lets a spear defender go first.',
       'A unit strikes back only once per turn, plus once more for each rank of Combat Reflexes: the first attacker takes the riposte, the next ones strike freely. The forecast says when a defender has already answered.',
-      'Chance to hit = 100% minus the defender\'s terrain defense (forest 50%, hills 50%, mountains 60%, swamp 20%), plus building and shield bonuses. Magic always hits 70% of the time.',
+      'Chance to hit = 100% minus the defender\'s terrain defense (forest 50%, hills 50%, swamp 20%), plus building and shield bonuses. Magic always hits 70% of the time.',
       'Protection has two parts. Block takes a flat amount off every strike that hits (plate 3, a shield 2), then Armor takes a share of what is left (plate 25%): many light blows break on heavy armor, heavy blows still bite. Magic ignores block. Spells and Firebolt pierce both and always deal their listed damage.',
       `Flanking: a melee strike at an enemy with one of your units on the hex directly opposite deals ${Math.round((FLANK_MULT - 1) * 100)}% more and ignores its block. Two cheap fighters on either side of a knight can bring it down; careless attackers can be flanked the same way.`,
       'Hover an enemy with a unit selected to see the exact forecast before you commit. Entering a hex next to an enemy ends movement (zone of control).',
@@ -124,7 +124,7 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
   },
   {
     id: 'magic', title: 'Research & magic', icon: 'buildings/magetower.png', body: [
-      'Research points from your castle and libraries advance one project at a time. Switching keeps the progress.',
+      'Research points from your castle and libraries advance one project at a time. Progress belongs to its project: one you set aside keeps its points until you return to it, and the new one starts from its own. While a project is still to be chosen, the End Turn button asks for one.',
       'Mage Towers produce mana and channel global spells — heal, bless, fireball, summon and more — anywhere within their range. A spell reaches its base range from any of your towers, plus 1 per 3 Intellect of the unit standing on it.',
       'Mana comes from towers, shrines, wands, robes and skills, and is capped at 100 + 50 per Mage Tower. Each spell has a faction-wide cooldown.',
     ],

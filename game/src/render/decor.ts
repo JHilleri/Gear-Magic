@@ -478,11 +478,9 @@ export function buildDecor(state: GameState, terrain: Terrain, assets: AssetLibr
         if (rng.next() < 0.18) place('pine', 0.4, 0.8, 0.8, 1.1);
         break;
       }
-      case 'mountain': {
-        for (let k = n(1, 2); k > 0; k--) place(rng.next() < 0.5 ? 'peak' : 'peak2', 0.32, 0.66, 0.42, 0.62, { minY: -10, jitterTint: 0.2 });
-        for (let k = n(2, 3); k > 0; k--) place(rng.next() < 0.5 ? 'rock' : 'rock2', 0.2, 0.84, 0.9, 1.8, { minY: -10 });
-        break;
-      }
+      // Mountains carry no props: the terrain massif is the mountain, and loose peaks or boulders
+      // on its slopes read as something to gather on a hex that offers nothing.
+      case 'mountain': break;
       case 'swamp': {
         for (let k = n(3, 6); k > 0; k--) place('reeds', 0.15, 0.85, 0.8, 1.3, { minY: WATER_LEVEL - 0.08 });
         for (let k = n(1, 2); k > 0; k--) place('deadtree', 0.32, 0.8, 0.8, 1.2, { minY: WATER_LEVEL - 0.05, tilt: 0.25 });

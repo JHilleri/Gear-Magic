@@ -30,7 +30,7 @@ describe('moveCost', () => {
     expect(moveCost(s, u, at(0, 0))).toBe(1);
     expect(moveCost(s, u, at(1, 1))).toBe(2);
     expect(moveCost(s, u, at(2, 1))).toBe(2);
-    expect(moveCost(s, u, at(3, 1))).toBe(3);
+    expect(moveCost(s, u, at(3, 1))).toBe(Infinity);
     expect(moveCost(s, u, at(4, 1))).toBe(3);
     expect(moveCost(s, u, at(5, 1))).toBe(3);
     expect(moveCost(s, u, at(6, 1))).toBe(Infinity);
@@ -52,7 +52,7 @@ describe('moveCost', () => {
     const p = makeTestUnit(s, 'valen', at(6, 5), { passives: ['pathfinder'] });
     expect(moveCost(s, p, at(1, 1))).toBe(1);
     expect(moveCost(s, p, at(2, 1))).toBe(1);
-    expect(moveCost(s, p, at(3, 1))).toBe(3);
+    expect(moveCost(s, p, at(3, 1))).toBe(Infinity);
     k.passives.push('pathfinder');
     expect(moveCost(s, k, at(1, 1))).toBe(2); // pathfinder 1 + rider in the woods
   });
