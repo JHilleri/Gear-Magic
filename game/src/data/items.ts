@@ -7,13 +7,29 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   tools: {
     id: 'tools', name: "Builder's Tools", slot: 'main', cost: { wood: 5, iron: 2 }, unlock: null,
     attack: { kind: 'melee', name: 'Hammer', base: 4, strikes: 2, range: 1 }, canBuild: true,
-    description: 'Hammer, saw and chisel. Allows building and upgrading. The building the unit works yields ×2.5 (×2 bare-handed).',
+    description: 'Hammer, saw and chisel. Allows building and upgrading. The building the unit works yields ×2 (×1.5 bare-handed).',
     icon: 'items/tools.png',
   },
+  club: {
+    id: 'club', name: 'Wooden Club', slot: 'main', cost: { wood: 6 }, unlock: null, tier: 0,
+    attack: { kind: 'melee', name: 'Club', base: 5, strikes: 2, range: 1 },
+    description: 'A length of hardwood: the weapon of a house without iron. Melee 5×2.', icon: 'items/club.png',
+  },
   sword: {
-    id: 'sword', name: 'Iron Sword', slot: 'main', cost: { wood: 4, iron: 6 }, unlock: null,
+    id: 'sword', name: 'Iron Sword', slot: 'main', cost: { wood: 4, iron: 6 }, unlock: 'ironworking',
     attack: { kind: 'melee', name: 'Sword', base: 7, strikes: 3, range: 1 },
     description: 'A reliable blade. Melee 7×3.', icon: 'items/sword.png',
+  },
+  steelsword: {
+    id: 'steelsword', name: 'Steel Sword', slot: 'main', cost: { wood: 4, iron: 10, stone: 2 }, unlock: 'steelworking', tier: 2, look: 'sword',
+    attack: { kind: 'melee', name: 'Steel Sword', base: 9, strikes: 3, range: 1 },
+    description: 'Folded steel that keeps its edge. Melee 9×3.', icon: 'items/steelsword.png',
+  },
+  runesword: {
+    id: 'runesword', name: 'Enchanted Sword', slot: 'main', cost: { iron: 10, crystal: 8, gold: 6 }, unlock: 'enchanting', tier: 3, look: 'sword',
+    attack: { kind: 'melee', name: 'Runeblade', base: 11, strikes: 3, range: 1 },
+    stats: { int: 1 }, manaPerTurn: 1,
+    description: 'Steel quenched in aether, its runes alight. Melee 11×3, +1 Intellect, +1 mana per turn.', icon: 'items/runesword.png',
   },
   spear: {
     id: 'spear', name: 'Spear', slot: 'main', cost: { wood: 6, iron: 4 }, unlock: 'polearms',
@@ -22,12 +38,12 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     icon: 'items/spear.png',
   },
   axe: {
-    id: 'axe', name: 'War Axe', slot: 'main', cost: { wood: 4, iron: 7 }, unlock: 'polearms',
+    id: 'axe', name: 'War Axe', slot: 'main', cost: { wood: 4, iron: 7 }, unlock: 'ironworking',
     attack: { kind: 'melee', name: 'Axe', base: 10, strikes: 2, range: 1 },
     description: 'Heavy, brutal chops. Melee 10×2.', icon: 'items/axe.png',
   },
   bow: {
-    id: 'bow', name: 'Longbow', slot: 'main', twoHanded: true, cost: { wood: 8, iron: 1 }, unlock: null,
+    id: 'bow', name: 'Longbow', slot: 'main', twoHanded: true, cost: { wood: 8, iron: 1 }, unlock: 'archery',
     attack: { kind: 'ranged', name: 'Longbow', base: 6, strikes: 3, range: 2 },
     meleeFallback: { kind: 'melee', name: 'Bow Bash', base: 2, strikes: 1, range: 1 },
     description: 'Ranged 6×3 at up to 2 hexes. Two-handed.', icon: 'items/bow.png',
@@ -45,8 +61,13 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     stats: { int: 1 }, manaPerTurn: 1,
     description: 'Magic 5×3 at range 2. +1 Intellect, +1 mana per turn.', icon: 'items/wand.png',
   },
+  woodshield: {
+    id: 'woodshield', name: 'Wooden Shield', slot: 'off', cost: { wood: 6 }, unlock: null, tier: 0, look: 'shield',
+    stats: { block: 1 }, terrainDefense: 5,
+    description: 'Planks and hide. +1 block and +5% defense on any terrain. Cannot be used with two-handed weapons.', icon: 'items/woodshield.png',
+  },
   shield: {
-    id: 'shield', name: 'Shield', slot: 'off', cost: { wood: 6, iron: 3 }, unlock: 'shieldcraft',
+    id: 'shield', name: 'Iron Shield', slot: 'off', cost: { wood: 6, iron: 3 }, unlock: 'shieldcraft',
     stats: { block: 2, armor: 5 }, terrainDefense: 5,
     description: '+2 block, +5% armor and +5% defense on any terrain. Cannot be used with two-handed weapons.', icon: 'items/shield.png',
   },
@@ -59,6 +80,11 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     id: 'leather', name: 'Leather Armor', slot: 'body', cost: { food: 6, wood: 4 }, unlock: 'tanning',
     stats: { block: 2, armor: 10 }, body: 'light',
     description: 'Hardened leather. +2 block, +10% armor.', icon: 'items/leather.png',
+  },
+  mail: {
+    id: 'mail', name: 'Chain Mail', slot: 'body', cost: { iron: 6, food: 2 }, unlock: 'mailsmithing', look: 'leather',
+    stats: { block: 3, armor: 15 }, body: 'light',
+    description: 'Riveted iron rings over padding. +3 block, +15% armor.', icon: 'items/mail.png',
   },
   plate: {
     id: 'plate', name: 'Plate Armor', slot: 'body', cost: { iron: 10, stone: 2 }, unlock: 'platesmithing',
@@ -89,3 +115,13 @@ export const ITEMS: Record<ItemId, ItemDef> = {
 };
 
 export const ITEM_LIST: ItemDef[] = Object.values(ITEMS);
+
+/** The item whose 3D model `id` is drawn with (itself unless it borrows another's). */
+export function itemLook(id: ItemId): ItemId {
+  return ITEMS[id]?.look ?? id;
+}
+
+/** Equipment tier: 0 wood, 1 iron, 2 steel, 3 enchanted. */
+export function itemTier(id: ItemId): number {
+  return ITEMS[id]?.tier ?? 1;
+}

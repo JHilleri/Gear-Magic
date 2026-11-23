@@ -286,6 +286,7 @@
 .us-xp-src { font-size: 0.76rem; color: #cfc6b2; line-height: 1.3; }
 .us-xp-fav { display: flex; flex-wrap: wrap; gap: 0.18rem; align-items: center; }
 .us-fav { display: inline-flex; border-radius: 0.2rem; box-shadow: 0 0 0 1px var(--kc, rgba(216, 177, 90, 0.4)); cursor: default; }
+.us-fav.locked { opacity: 0.32; filter: grayscale(1); }
 .us-fav.kind-stat { --kc: rgba(110, 150, 220, 0.75); }
 .us-fav.kind-efficiency { --kc: rgba(120, 190, 90, 0.75); }
 .us-fav.kind-passive { --kc: rgba(170, 140, 240, 0.75); }

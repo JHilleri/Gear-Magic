@@ -3,7 +3,7 @@ import type { ActiveId, AttackProfile, Buff, EffectEntry, EffectPreview, GameEve
 import { hexDistance, inBounds, spiral } from '../core/hex';
 import { rand } from '../core/rng';
 import { ACTIVES } from '../data/skills';
-import { augmentRank, blinkRange, fireboltDamage, fortifyArmor, mendHp, powerStrikeMult, rallyMp, volleyShare } from '../data/ranks';
+import { augmentRank, blinkRange, fireboltDamage, mendHp, powerStrikeMult, rallyMp, recoverHp, volleyShare, whirlwindShare } from '../data/ranks';
 import { isEnemy } from './state';
 import { effectiveStats, getAttackDefs } from './units';
 import { moveCost } from './pathfinding';
@@ -44,6 +44,21 @@ export function skillRange(unit: Unit, skill: ActiveId): number {
  */
 export function volleyProfile(state: GameState, unit: Unit, target: Unit): AttackProfile | null {
   return attackProfile(state, unit, target, 'ranged', { mult: volleyShare(rankOf(unit, 'volley')) });
+}
+
+/** HP `unit`'s Second Wind heals (by its rank). */
+export function recoverOf(unit: Unit): number {
+  return recoverHp(rankOf(unit, 'recover'));
+}
+
+/** One Whirlwind sweep of `unit` at `target`: its melee attack at 60% damage (more with each rank), no retaliation. */
+export function whirlwindProfile(state: GameState, unit: Unit, target: Unit): AttackProfile | null {
+  return attackProfile(state, unit, target, 'melee', { mult: whirlwindShare(rankOf(unit, 'whirlwind')) });
+}
+
+/** The enemies a Whirlwind of `unit` would sweep: every visible one next to it. */
+export function whirlwindVictims(state: GameState, unit: Unit): Unit[] {
+  return enemiesAround(state, unit, unit.pos, 1, true);
 }
 
 /** A unit the skill user's faction can currently see (fog of war). */
@@ -92,8 +107,13 @@ function targetError(state: GameState, unit: Unit, skill: ActiveId, target?: Hex
   const def = ACTIVES[skill];
   switch (skill) {
     case 'powerstrike':
-    case 'fortify':
       return null;
+    case 'whirlwind':
+      return whirlwindVictims(state, unit).length ? null : 'No enemy next to this unit';
+    case 'recover': {
+      if (unit.hp >= effectiveStats(state, unit).maxHp && !unit.poisoned) return 'This unit is not hurt';
+      return null;
+    }
     case 'rally':
       return alliesAround(state, unit, RALLY_RADIUS).some(canMarch) ? null : 'No allies within 2 hexes who can march';
     case 'volley': {
@@ -193,7 +213,7 @@ function addBuff(unit: Unit, buff: Buff): void {
 /**
  * Apply the skill: sets cooldown, emits skillUsed + effects. Every active costs the unit's action
  * (acted) except Power Strike (it only charges the next melee attack this turn) and Rally (a
- * shout before the host moves). Fortify takes the action but leaves movement: dig in, then step.
+ * shout before the host moves). Second Wind takes the action but leaves movement.
  */
 export function useSkill(state: GameState, unit: Unit, skill: ActiveId, target?: Hex): GameEvent[] {
   const def = ACTIVES[skill];
@@ -210,12 +230,48 @@ export function useSkill(state: GameState, unit: Unit, skill: ActiveId, target?:
       events.push(...logFor(state, [unit.faction], `${unit.name} readies a Power Strike.`, 'combat', unit.faction));
       break;
 
-    case 'fortify':
-      const fr = rankOf(unit, 'fortify');
-      addBuff(unit, { id: 'fortify', turns: 1, armor: fortifyArmor(fr) });
+    case 'whirlwind': {
+      const victims = whirlwindVictims(state, unit);
+      const melee = getAttackDefs(unit).find((a) => a.kind === 'melee');
+      skillEv.targets = victims.map((v) => v.id);
+      let hits = 0;
+      // Several leaders may fall to one sweep: victory is decided once every blow has landed.
+      events.push(...withDeferredVictory(state, () => {
+        const evs: GameEvent[] = [];
+        for (const v of victims) {
+          if (!state.units[String(v.id)]) continue;
+          const prof = whirlwindProfile(state, unit, v);
+          if (!prof || !melee) continue;
+          let total = 0;
+          for (let i = 0; i < melee.strikes; i++) if (rand(state) < prof.hitChance) { total += prof.damage; hits++; }
+          if (total > 0) evs.push(...applyDamage(state, v, total, 'skill', unit, undefined, { cat: 'melee' }));
+          else {
+            v.restedLastTurn = false;
+            evs.push(...orderInterrupted(state, v));
+          }
+        }
+        return evs;
+      }));
+      unit.mp = 0;
+      unit.moveEnded = true;
       unit.acted = true;
-      events.push(...logFor(state, [unit.faction], `${unit.name} fortifies (+${fortifyArmor(fr)}% armor).`, 'combat', unit.faction));
+      events.push(...logFor(state, [unit.faction, ...victims.map((v) => v.faction)], `${unit.name} whirls through ${victims.length} ${victims.length === 1 ? 'enemy' : 'enemies'}.`, 'combat', unit.faction));
+      if (state.units[String(unit.id)]) events.push(...giveXp(state, unit, 'melee', 1 + hits));
       break;
+    }
+
+    case 'recover': {
+      const max = effectiveStats(state, unit).maxHp;
+      const amount = Math.max(0, Math.min(recoverOf(unit), max - unit.hp));
+      unit.hp += amount;
+      unit.poisoned = false;
+      delete unit.poisonDamage;
+      skillEv.targets = [unit.id];
+      if (amount > 0) events.push({ type: 'unitHealed', unit: unit.id, amount });
+      unit.acted = true;
+      events.push(...logFor(state, [unit.faction], `${unit.name} catches a second wind (+${amount} HP).`, 'combat', unit.faction));
+      break;
+    }
 
     case 'rally': {
       // Fresh recruits and summons cannot march on their first turn, and a unit that has

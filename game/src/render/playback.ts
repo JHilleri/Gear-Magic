@@ -289,9 +289,18 @@ export async function playEventSequence(
             fx.burst(from, '#ffd76a', 44);
             await safe('playClip', () => layers.units.playClip(ev.unit, 'cast', sp));
             break;
-          case 'fortify':
-            fx.burst(from, '#9ec9ff', 30);
+          case 'recover':
+            fx.burst(from, '#7dff9a', 30);
             await safe('playClip', () => layers.units.playClip(ev.unit, 'cast', sp));
+            break;
+          case 'whirlwind':
+            await safe('playClip', () => layers.units.playClip(ev.unit, 'attack', sp));
+            if (stale()) return p;
+            for (const id of ev.targets ?? []) {
+              const v = units[String(id)];
+              if (v) fx.hitSpark(above(v.pos, 0.9), 'melee');
+            }
+            ctx.shake(0.2);
             break;
           case 'blink': {
             fx.burst(from, '#c08bff', 36);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeTestState, makeTestUnit, at } from './helpers';
-import { grantXp, rollLevelOptions, applyLevelOption, aiChooseLevelOption, canApplyLevelOption, optionEligible, unitRole } from '../src/sim/progression';
+import { grantXp, rollLevelOptions, applyLevelOption, aiChooseLevelOption, canApplyLevelOption, optionEligible, techMet, unitRole } from '../src/sim/progression';
+import { TECHS } from '../src/data/research';
 import { createUnit, effectiveStats } from '../src/sim/units';
 import { reactionsPerTurn } from '../src/sim/combat';
 import { LEVEL_OPTIONS, LEVEL_OPTION_BY_ID, xpToNext } from '../src/data/skills';
@@ -196,6 +197,8 @@ describe('rollLevelOptions', () => {
 
   it('biases toward the categories the unit earned XP in', () => {
     const s = makeTestState();
+    // (White Magic, a civic and magic base perk, is taught by Rites of Light.)
+    s.factions.valen.techs.push('rites');
     const civ = makeTestUnit(s, 'valen', at(1, 1));
     civ.levelXpByCat = { melee: 0, ranged: 0, building: 0, civic: 60, explore: 0, leader: 0, magic: 0 };
     const mag = makeTestUnit(s, 'valen', at(2, 1));
@@ -357,6 +360,7 @@ describe('applyLevelOption', () => {
     const s = makeTestState();
     const u = pending(s, ['active_masonry', 'stat_str', 'stat_dex']);
     u.pendingLevelUps = 3;
+    u.efficiency.attack = 1.25; // Weapon Mastery: the melee branch (Venom Blades) is open
     u.levelUpOptions = [['active_masonry', 'stat_str', 'stat_dex'], ['active_masonry', 'stat_hp', 'stat_mov'], ['passive_poison', 'stat_hp', 'stat_mov']];
     applyLevelOption(s, u, 'active_masonry');
     expect(u.pendingLevelUps).toBe(2);
@@ -438,5 +442,137 @@ describe('aiChooseLevelOption', () => {
       u.pendingLevelUps = 1;
       expect(u.levelUpOptions[0]).toContain(aiChooseLevelOption(s, u));
     }
+  });
+});
+
+describe('perk tree', () => {
+  const offered = (u: Unit) => LEVEL_OPTIONS.filter((o) => optionEligible(u, o)).map((o) => o.id);
+
+  it('every requirement names a real option, and every base perk is reachable from nothing', () => {
+    for (const o of LEVEL_OPTIONS) for (const r of o.requires ?? []) expect(LEVEL_OPTION_BY_ID[r], `${o.id} requires ${r}`).toBeDefined();
+    // Whatever a perk requires, one of those is itself a base perk (the tree is one step deep).
+    for (const o of LEVEL_OPTIONS) if (o.requires) expect(o.requires.some((r) => !LEVEL_OPTION_BY_ID[r].requires)).toBe(true);
+  });
+
+  it('a perk taught by a school waits for its technology (White Magic: Rites of Light)', () => {
+    const s = makeTestState();
+    const fs = s.factions.valen;
+    fs.techs = [];
+    const u = makeTestUnit(s, 'valen', at(2, 2));
+    const open = () => LEVEL_OPTIONS.filter((o) => optionEligible(u, o, s)).map((o) => o.id);
+    for (const o of LEVEL_OPTIONS) if (o.tech) expect(TECHS[o.tech], `${o.id} needs ${o.tech}`).toBeDefined();
+    expect(LEVEL_OPTION_BY_ID.passive_whitemagic.tech).toBe('rites');
+    expect(LEVEL_OPTION_BY_ID.passive_firemagic.tech).toBe('pyromancy');
+    expect(open()).not.toContain('passive_whitemagic');
+    expect(open()).not.toContain('passive_firemagic');
+    expect(open()).toContain('eff_attack');
+    // Never drawn while the school is unknown.
+    for (let i = 0; i < 200; i++) expect(rollLevelOptions(s, u)).not.toContain('passive_whitemagic');
+    fs.techs.push('rites');
+    expect(open()).toContain('passive_whitemagic');
+    expect(open()).not.toContain('passive_firemagic');
+    // The tree still applies on top: Volley needs Archery and Keen Eye.
+    fs.techs.push('archery');
+    expect(open()).not.toContain('active_volley');
+    u.efficiency.ranged = 1.25;
+    expect(open()).toContain('active_volley');
+    fs.techs = [];
+    expect(open()).not.toContain('active_volley');
+    // A perk already held keeps ranking up, and beasts follow no school.
+    u.passives.push('firemagic');
+    expect(techMet(s, u, LEVEL_OPTION_BY_ID.passive_firemagic)).toBe(true);
+    expect(open()).toContain('passive_firemagic');
+  });
+
+  it('the undead are never offered the food perks; houses that eat are', () => {
+    const s = makeTestState();
+    s.factions.ashen = { ...s.factions.thorn, id: 'ashen', techs: [], stats: { ...s.factions.thorn.stats } };
+    const dead = makeTestUnit(s, 'ashen', at(2, 2));
+    const man = makeTestUnit(s, 'valen', at(3, 2));
+    for (const u of [dead, man]) u.passives.push('industrious'); // the civil trades are open to both
+    const open = (u: Unit) => LEVEL_OPTIONS.filter((o) => optionEligible(u, o, s)).map((o) => o.id);
+    expect(open(man)).toEqual(expect.arrayContaining(['eff_farming', 'passive_harvester']));
+    expect(open(dead)).not.toContain('eff_farming');
+    expect(open(dead)).not.toContain('passive_harvester');
+    expect(open(dead)).toContain('eff_gathering');
+    dead.levelXpByCat = { melee: 0, ranged: 0, building: 0, civic: 60, explore: 0, leader: 0, magic: 0 };
+    for (let i = 0; i < 300; i++) {
+      const got = rollLevelOptions(s, dead);
+      expect(got).not.toContain('eff_farming');
+      expect(got).not.toContain('passive_harvester');
+    }
+  });
+
+  it('Mentorship: every level-up offers a fourth option', () => {
+    const s = makeTestState();
+    const u = makeTestUnit(s, 'valen', at(2, 2));
+    const foe = makeTestUnit(s, 'thorn', at(4, 2));
+    expect(rollLevelOptions(s, u)).toHaveLength(3);
+    s.factions.valen.techs.push('mentorship');
+    const four = rollLevelOptions(s, u);
+    expect(four).toHaveLength(4);
+    expect(new Set(four).size).toBe(4);
+    expect(rollLevelOptions(s, foe)).toHaveLength(3); // the house's own research only
+    // A real level-up queues four, and any of them can be taken.
+    grantXp(s, u, 'melee', xpToNext(u.level));
+    expect(u.levelUpOptions[0]).toHaveLength(4);
+    expect(canApplyLevelOption(s, u, u.levelUpOptions[0][3])).toBeNull();
+    expect(aiChooseLevelOption(s, u)).toBeDefined();
+  });
+
+  it('advanced perks are offered only to a unit holding one of the required perks', () => {
+    const s = makeTestState();
+    const u = makeTestUnit(s, 'thorn', at(2, 2));
+    const none = offered(u);
+    for (const id of ['active_powerstrike', 'active_whirlwind', 'active_firebolt', 'active_heal', 'passive_healaura', 'eff_farming', 'active_masonry', 'active_volley', 'active_recover', 'active_rally']) expect(none).not.toContain(id);
+    for (const id of ['eff_attack', 'eff_ranged', 'passive_firemagic', 'passive_whitemagic', 'passive_industrious', 'passive_regeneration', 'passive_leadership', 'passive_fortify', 'stat_str']) expect(none).toContain(id);
+    u.efficiency.attack = 1.25; // Weapon Mastery
+    expect(offered(u)).toEqual(expect.arrayContaining(['active_powerstrike', 'active_whirlwind', 'passive_berserker', 'passive_reflexes']));
+    expect(offered(u)).not.toContain('active_firebolt');
+    u.passives.push('firemagic', 'whitemagic', 'regeneration', 'industrious');
+    expect(offered(u)).toEqual(expect.arrayContaining(['active_firebolt', 'active_heal', 'passive_healaura', 'active_devotion', 'active_recover', 'eff_farming', 'active_masonry']));
+  });
+
+  it('a perk the unit already has keeps ranking up without its base perk; monsters skip the tree', () => {
+    const s = makeTestState();
+    const old = makeTestUnit(s, 'thorn', at(2, 2), { actives: ['firebolt'] }); // from a save before the tree
+    expect(optionEligible(old, LEVEL_OPTION_BY_ID.active_firebolt)).toBe(true);
+    const wolf = createUnit(s, { faction: 'neutral', pos: at(4, 4), monster: 'wolf' });
+    expect(optionEligible(wolf, LEVEL_OPTION_BY_ID.active_powerstrike)).toBe(true);
+    expect(optionEligible(wolf, LEVEL_OPTION_BY_ID.passive_industrious)).toBe(false);
+  });
+
+  it('races lean: humans are born Industrious, orcs with Regeneration', () => {
+    const s = makeTestState();
+    const human = createUnit(s, { faction: 'valen', pos: at(2, 2) });
+    const orc = createUnit(s, { faction: 'thorn', pos: at(3, 2) });
+    expect(human.passives).toEqual(['industrious']);
+    expect(orc.passives).toEqual(['regeneration']);
+    expect(offered(human)).toContain('eff_farming');
+    expect(offered(human)).not.toContain('active_recover');
+    expect(offered(orc)).toContain('active_recover');
+    expect(offered(orc)).not.toContain('eff_farming');
+    expect(offered(orc)).toContain('passive_industrious'); // not forbidden: one level away
+  });
+
+  it('trained presets start at level 2 with their base perk; commoners and builders at level 1', () => {
+    const s = makeTestState();
+    const mk = (preset: Parameters<typeof createUnit>[1]['preset'], q: number) => createUnit(s, { faction: 'thorn', pos: at(q, 3), preset });
+    const sword = mk('swordsman', 1);
+    expect(sword.level).toBe(2);
+    expect(sword.efficiency.attack).toBe(1.25);
+    expect(sword.learned).toEqual([{ level: 2, option: 'eff_attack' }]);
+    expect(sword.pendingLevelUps).toBe(0);
+    expect(effectiveStats(s, sword).maxHp).toBe(effectiveStats(s, mk('commoner', 2)).maxHp + 4);
+    expect(mk('archer', 3).efficiency.ranged).toBe(1.25);
+    expect(mk('apprentice', 4).passives).toContain('firemagic');
+    expect(mk('battlemage', 5).passives).toContain('firemagic');
+    const white = mk('whitemage', 6);
+    expect(white.passives).toContain('whitemagic');
+    expect(offered(white)).toEqual(expect.arrayContaining(['active_heal', 'passive_healaura']));
+    expect(mk('builder', 7).level).toBe(1);
+    const leader = createUnit(s, { faction: 'thorn', pos: at(8, 3), isLeader: true });
+    expect(leader.level).toBe(2);
+    expect(leader.passives).toContain('leadership');
   });
 });

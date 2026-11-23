@@ -6,7 +6,7 @@ import type {
 import { DIRS, hexEq, inBounds, neighbors, spiral, tileIndex } from '../core/hex';
 import { aOrAn } from '../core/text';
 import { BUILDINGS } from '../data/buildings';
-import { augmentRank, yieldPerTurn } from '../data/ranks';
+import { augmentRank, industriousMult, yieldPerTurn } from '../data/ranks';
 import { ITEMS } from '../data/items';
 import { PRESETS } from '../data/presets';
 import { FACTIONS } from '../data/factions';
@@ -15,7 +15,7 @@ import { TECHS, TECH_LIST } from '../data/research';
 import { newId } from './state';
 import { canBuildWith, createUnit, eff, mainAttackKind, statsOf } from './units';
 import { ALL_RESOURCES, baseOutput, buildingName, factionCost, houseForbids, itemCost, producesFor, recruitCost, unitUpkeep, workedOnly } from './houses';
-import { buildingUnlocked, hasTech, itemUnlocked, presetUnlocked, resourceMult } from './research';
+import { buildingUnlocked, hasTech, itemUnlocked, presetTechs, presetUnlocked, resourceMult } from './research';
 import { computeVisibility } from './visibility';
 import { manaCap } from './spells';
 import { applyDamage } from './combat';
@@ -336,9 +336,9 @@ export function statYieldMult(worker: Unit, k: ResourceId): number {
 }
 
 /** Output multiplier of a building worked by a unit with Builder's Tools (before its efficiencies). */
-export const WORKER_MULT = 2.5;
+export const WORKER_MULT = 2;
 /** Output multiplier of a building worked bare-handed: any unit can work, tools just work better. */
-export const BARE_WORKER_MULT = 2;
+export const BARE_WORKER_MULT = 1.5;
 /** XP a worker earns for each turn it works its building without acting. */
 export const WORK_XP = 5;
 /** XP a unit earns for each turn it puts build points into a construction or upgrade. */
@@ -387,12 +387,18 @@ export function workerOf(state: GameState, b: Building): Unit | null {
 
 /** Output multiplier `worker` brings to the building it works (before its efficiencies). */
 export function workerMult(worker: Unit): number {
-  return canBuildWith(worker) ? WORKER_MULT : BARE_WORKER_MULT;
+  return (canBuildWith(worker) ? WORKER_MULT : BARE_WORKER_MULT) * industryOf(worker);
+}
+
+/** The Industrious perk's multiplier on a unit's work (1 without it; every human is born with rank 1). */
+export function industryOf(worker: Unit): number {
+  const r = augmentRank(worker, 'industrious');
+  return r > 0 ? industriousMult(r) : 1;
 }
 
 /**
- * Everything `worker` multiplies resource `k` of its building by: ×2.5 with Builder's Tools (×2
- * bare-handed) times its building and resource efficiencies (each pick is a clean +25% of the
+ * Everything `worker` multiplies resource `k` of its building by: ×2 with Builder's Tools (×1.5
+ * bare-handed), ×1.25 per rank of Industrious, times its building and resource efficiencies (each pick is a clean +25% of the
  * whole output). buildingOutput and the tile panel's "worked by" line both read it.
  */
 export function workerResourceMult(worker: Unit, k: ResourceId): number {
@@ -412,7 +418,7 @@ export function workXpCategory(u: Unit, b: Building): XpCategory {
   return 'civic';
 }
 
-/** Per-turn output of a completed building incl. level, fertile bonus, worker bonus (an own unit on it: ×2.5 with Builder's Tools, ×2 bare-handed, × its building & resource efficiencies), leader-on-castle +10%, tech multipliers, AI difficulty multiplier. */
+/** Per-turn output of a completed building incl. level, fertile bonus, worker bonus (an own unit on it: ×2 with Builder's Tools, ×1.5 bare-handed, × Industrious, × its building & resource efficiencies), leader-on-castle +10%, tech multipliers, AI difficulty multiplier. */
 export function buildingOutput(state: GameState, b: Building): ResourceCost {
   if (!isFunctional(b)) return {};
   const owner = b.owner!;
@@ -533,7 +539,7 @@ export function buildingXpPerTurn(b: Building, unit?: Unit): { cat: XpCategory; 
 
 /** Build points `u` adds to the site it stands on at the end of a turn it did not act. */
 export function buildRate(u: Unit): number {
-  return eff(u, 'building') * (1 + 0.1 * u.level);
+  return eff(u, 'building') * industryOf(u) * (1 + 0.1 * u.level);
 }
 
 /**
@@ -662,10 +668,7 @@ export function canRecruit(state: GameState, site: BuildingInstanceId, preset: P
   if (b.recruitedThisTurn) return 'Already recruited here this turn';
   if (!presetUnlocked(state, f, preset)) {
     // Every tech still missing, once each, in the order of the preset's items.
-    const techs = [...new Set(PRESETS[preset].items
-      .filter((i) => !itemUnlocked(state, f, i))
-      .map((i) => ITEMS[i].unlock)
-      .filter((t): t is TechId => !!t))];
+    const techs = presetTechs(preset).filter((t) => !hasTech(state, f, t));
     return `Requires research: ${techs.length ? techs.map((t) => TECHS[t].name).join(', ') : 'unknown'}`;
   }
   const cost = presetCost(preset, f);

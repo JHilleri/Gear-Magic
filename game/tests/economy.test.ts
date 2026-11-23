@@ -309,8 +309,8 @@ describe('upgrades', () => {
     expect(farm.upgrading).toBe(true);
     expect(farm.buildLeft).toBe(2);
     expect(canUpgrade(s, u)).toMatch(/Already/);
-    // Still producing at level 1 (with the worker bonus: 3 × 2.5 Builder's Tools) during the upgrade.
-    expect(buildingOutput(s, farm).food).toBe(7.5);
+    // Still producing at level 1 (with the worker bonus: 3 × 2 Builder's Tools) during the upgrade.
+    expect(buildingOutput(s, farm).food).toBe(6);
     progressConstruction(s, 'valen');
     progressConstruction(s, 'valen');
     expect(farm.level).toBe(2);
@@ -333,7 +333,9 @@ describe('production', () => {
     expect(buildingOutput(s, farm)).toEqual({ food: 4.5 });
     farm.level = 1;
     const w = makeTestUnit(s, 'valen', h, { items: ['tools'] });
-    expect(buildingOutput(s, farm)).toEqual({ food: 7.5 }); // 3 × 2.5 (worked with Builder's Tools)
+    expect(buildingOutput(s, farm)).toEqual({ food: 6 }); // 3 × 2 (worked with Builder's Tools)
+    w.passives.push('industrious'); // as every human is born: ×1.25
+    expect(buildingOutput(s, farm)).toEqual({ food: 7.5 });
     w.efficiency.farming = 1.25;
     // Each efficiency pick is a clean +25% of the worked building's whole output.
     // (Outputs keep 2 decimals: 3 × 2.5 × 1.25 = 9.375 → 9.38.)
@@ -370,12 +372,12 @@ describe('production', () => {
     makeTestUnit(s, 'valen', step(C, -1, 0), { items: ['wand', 'robe'], passives: ['scholar', 'harvester'] });
     makeTestUnit(s, 'valen', step(C, 0, -1));
     const inc = factionIncome(s, 'valen');
-    // castle 3g 1f 3r ×2 (the leader works it bare-handed) ×1.1 (leader on it), gold and research
+    // castle 3g 1f 3r ×1.5 (the leader works it bare-handed) ×1.1 (leader on it), gold and research
     // also ×1.15 for the leader's 5 Intellect (3% a point); farm 3 ×1.1; mana 2; research +1; food +1 − 2
-    expect(inc.gold).toBeCloseTo(3 * 2 * 1.15 * 1.1);
-    expect(inc.food).toBeCloseTo(1 * 2 * 1.1 + 3.3 + 1 - 2);
+    expect(inc.gold).toBeCloseTo(3 * 1.5 * 1.15 * 1.1);
+    expect(inc.food).toBeCloseTo(1 * 1.5 * 1.1 + 3.3 + 1 - 2);
     expect(inc.mana).toBe(2);
-    expect(inc.research).toBeCloseTo(3 * 2 * 1.15 * 1.1 + 1);
+    expect(inc.research).toBeCloseTo(3 * 1.5 * 1.15 * 1.1 + 1);
 
     const s2 = makeTestState(10, 8) as GameState;
     s2.factions.ashen = { ...structuredClone(s2.factions.thorn), id: 'ashen' };
@@ -461,12 +463,12 @@ describe('recruiting', () => {
     const { s, castle } = base();
     makeTestUnit(s, 'valen', C, { isLeader: true });
     expect(canRecruit(s, castle.id, 'knight')).toBe('Requires research: Shieldcraft, Plate Smithing, Horsemanship');
-    expect(canRecruit(s, castle.id, 'apprentice')).toBe('Requires research: Wandcraft, Arcana');
+    expect(canRecruit(s, castle.id, 'apprentice')).toBe('Requires research: Wandcraft, Arcana, Pyromancy');
     s.factions.valen.techs.push('tanning', 'shieldcraft', 'mining', 'platesmithing', 'polearms', 'horsemanship');
     expect(canRecruit(s, castle.id, 'knight') ?? '').not.toMatch(/research/);
     s.factions.valen.techs.push('crystallore');
     const tower = makeTestBuilding(s, 'magetower', 'valen', step(C, 3, 0));
-    expect(canRecruit(s, tower.id, 'battlemage')).toBe('Requires research: Arcana, Jewelcraft');
+    expect(canRecruit(s, tower.id, 'battlemage')).toBe('Requires research: Arcana, Jewelcraft, Pyromancy');
   });
 
   it('spawns on the site hex when free, checks unlocks, site lists and space', () => {

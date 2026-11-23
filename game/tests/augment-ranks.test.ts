@@ -109,12 +109,12 @@ describe('augment ranks', () => {
     expect(pupil.xp).toBe(9); // rank 3
   });
 
-  it('active skills: Power Strike, Fortify, Rally, Mend, Firebolt, Volley and Blink by rank', () => {
+  it('skills: Power Strike, Fortify (passive), Rally, Mend, Firebolt, Volley and Blink by rank', () => {
     const s = makeTestState(16, 12);
     const c = at(6, 6);
     const u = makeTestUnit(s, 'valen', c, {
-      items: ['sword'], actives: ['powerstrike', 'fortify', 'rally', 'heal', 'firebolt', 'blink'],
-      ranks: { powerstrike: 2, fortify: 3, rally: 2, heal: 2, firebolt: 2, blink: 3 },
+      items: ['sword'], actives: ['powerstrike', 'rally', 'heal', 'firebolt', 'blink'],
+      ranks: { powerstrike: 2, rally: 2, heal: 2, firebolt: 2, blink: 3 },
     });
     applyAction(s, { type: 'skill', unit: u.id, skill: 'powerstrike' });
     expect(u.buffs.find((b) => b.id === 'powerstrike')?.damageMult).toBeCloseTo(1.3, 9); // +15% a rank
@@ -132,12 +132,13 @@ describe('augment ranks', () => {
     const foe = makeTestUnit(s, 'thorn', off(mage.pos, 2), { hp: 40 });
     applyAction(s, { type: 'skill', unit: mage.id, skill: 'firebolt', target: foe.pos });
     expect(foe.hp).toBe(16);
-    // Fortify III: +22.5% armor (7.5% a rank), no block.
-    const wall = makeTestUnit(s, 'valen', at(12, 2), { actives: ['fortify'], ranks: { fortify: 3 } });
-    const blockBefore = effectiveStats(s, wall).block;
-    applyAction(s, { type: 'skill', unit: wall.id, skill: 'fortify' });
-    expect(wall.buffs.find((b) => b.id === 'fortify')).toEqual({ id: 'fortify', turns: 1, armor: 22.5 });
-    expect(effectiveStats(s, wall).block).toBe(blockBefore);
+    // Fortify III (a passive): +30% armor (10% a rank) while it has not moved, no block.
+    const wall = makeTestUnit(s, 'valen', at(12, 2), { passives: ['fortify'], ranks: { fortify: 3 } });
+    const plain = makeTestUnit(s, 'valen', at(12, 4));
+    expect(effectiveStats(s, wall).armor).toBe(effectiveStats(s, plain).armor + 30);
+    expect(effectiveStats(s, wall).block).toBe(effectiveStats(s, plain).block);
+    wall.moved = true;
+    expect(effectiveStats(s, wall).armor).toBe(effectiveStats(s, plain).armor);
     // Blink III reaches 5 hexes.
     const jumper = makeTestUnit(s, 'valen', at(8, 9), { actives: ['blink'], ranks: { blink: 3 } });
     expect(skillRange(jumper, 'blink')).toBe(5);

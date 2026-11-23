@@ -3,7 +3,7 @@ import type { Action, FactionId, GameEvent, GameState, Hex, Unit } from '../src/
 import { hexDistance, inBounds, tileIndex } from '../src/core/hex';
 import { mulberry32Next } from '../src/core/rng';
 import { TERRAIN } from '../src/data/terrain';
-import { checkVictory, endTurn, startTurn } from '../src/sim/turn';
+import { checkVictory, endTurn, POISON_DAMAGE, startTurn } from '../src/sim/turn';
 import {
   applyAction, attackTargets, buildOptions, craftOptions, equipOptions, idleUnits, recruitOptions,
 } from '../src/sim/actions';
@@ -74,7 +74,7 @@ describe('startTurn', () => {
     twoLeaders(s);
     const u = makeTestUnit(s, 'valen', at(3, 3), {
       items: ['plate'], mp: 0, acted: true, moved: true,
-      buffs: [{ id: 'bless', turns: 2, damageMult: 1.2, armor: 10 }, { id: 'fortify', turns: 1, armor: 20 }],
+      buffs: [{ id: 'bless', turns: 2, damageMult: 1.2, armor: 10 }, { id: 'haste', turns: 1 }],
       cooldowns: { heal: 1, volley: 3 },
     });
     const elemental = makeTestUnit(s, 'valen', at(6, 3), { monster: 'elemental', summonTurns: 1 });
@@ -362,7 +362,7 @@ function soak(seed: number, rounds: number, rich = false): { state: GameState; e
       for (const k of Object.keys(fs.resources) as (keyof typeof fs.resources)[]) fs.resources[k] = k === 'research' ? 0 : 400;
       fs.resources.mana = 100;
     }
-    for (const u of Object.values(s.units)) if (u.faction !== 'neutral') u.actives.push('powerstrike', 'heal', 'rally', 'fortify', 'blink', 'firebolt', 'volley', 'masonry', 'devotion');
+    for (const u of Object.values(s.units)) if (u.faction !== 'neutral') u.actives.push('powerstrike', 'heal', 'rally', 'whirlwind', 'recover', 'blink', 'firebolt', 'volley', 'masonry', 'devotion');
   }
   startTurn(s, currentFaction(s));
   const rnd = botRng(seed * 31 + 7);
@@ -432,5 +432,21 @@ describe('neutral phase marker', () => {
     expect(evs[mark]).toEqual({ type: 'neutralPhase', round: 1 });
     expect(start).toBeGreaterThan(mark);
     expect(evs[start]).toEqual({ type: 'turnStarted', faction: 'valen', round: 2 });
+  });
+});
+
+describe('white magic', () => {
+  it('cures poison around the caster each turn; a Healing Aura mends adjacent allies (not itself)', () => {
+    const s = makeTestState();
+    const mage = makeTestUnit(s, 'valen', at(4, 4), { passives: ['whitemagic', 'healaura'], ranks: { healaura: 2 } });
+    const near = makeTestUnit(s, 'valen', at(5, 4), { poisoned: true });
+    const far = makeTestUnit(s, 'valen', at(8, 4), { poisoned: true });
+    mage.hp -= 10; near.hp -= 10; far.hp -= 10;
+    const [m0, n0] = [mage.hp, near.hp];
+    startTurn(s, 'valen');
+    expect(near.poisoned).toBe(false);
+    expect(far.poisoned).toBe(true);
+    expect(near.hp).toBe(n0 - POISON_DAMAGE + 4); // poison bit first, then the aura (2 a rank)
+    expect(mage.hp).toBe(m0);
   });
 });

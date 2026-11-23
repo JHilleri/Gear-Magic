@@ -3,10 +3,11 @@ import type { TechDef, TechId } from '../../core/types';
 import { BUILDING_LIST, BUILDINGS } from '../../data/buildings';
 import { ITEMS } from '../../data/items';
 import { PRESET_LIST } from '../../data/presets';
-import { TECH_LIST, TECHS } from '../../data/research';
+import { TECH_LIST, TECHS, techsOf } from '../../data/research';
 import { SPELLS } from '../../data/spells';
 import { factionIncome } from '../../sim/economy';
-import { availableTechs, techProgress } from '../../sim/research';
+import { availableTechs, missingTechNeeds, techNeedText, techProgress } from '../../sim/research';
+import { LEVEL_OPTIONS } from '../../data/skills';
 import { Bar, TipCard } from '../common';
 import { act, useUi } from '../ctx';
 import { Icon, ResIcon, Sym } from '../icons';
@@ -55,10 +56,12 @@ function unlockLines(t: TechDef, done: ReadonlySet<TechId>): { icon: string; tex
     const item = p.items.find((i) => ITEMS[i].unlock === t.id) ?? p.items[0];
     out.push({ icon: ITEMS[item].icon, text: `Recruit: ${p.name} (${sites.join(', ')})${others.length ? ` · also needs ${others.join(', ')}` : ''}` });
   }
+  for (const o of LEVEL_OPTIONS) if (o.tech === t.id) out.push({ icon: o.icon, text: `Perk: ${o.name}` });
   if (t.unlocksSpell) out.push({ icon: SPELLS[t.unlocksSpell].icon, text: `Spell: ${SPELLS[t.unlocksSpell].name}` });
   const bo = t.bonus;
   if (bo?.resource && bo.mult) out.push({ icon: `resources/${bo.resource}.png`, text: `+${Math.round((bo.mult - 1) * 100)}% ${bo.resource}` });
   if (bo?.damageMult) out.push({ icon: 'techs/tactics.png', text: `+${Math.round((bo.damageMult - 1) * 100)}% damage for all units` });
+  if (bo?.levelOptions) out.push({ icon: 'skills/stat_int.png', text: `Level-ups offer ${3 + bo.levelOptions} options instead of 3` });
   if (bo?.maxBuildingLevel) out.push({ icon: 'techs/architecture.png', text: `Buildings upgrade to level ${bo.maxBuildingLevel}` });
   return out;
 }
@@ -69,7 +72,7 @@ export function ResearchModal() {
   const f = viewerOf(s);
   const fs = s.factions[f];
   const done = new Set(fs.techs);
-  const avail = new Set(safe(() => availableTechs(s, f), TECH_LIST.filter((t) => !done.has(t.id) && t.requires.every((r) => done.has(r))).map((t) => t.id)));
+  const avail = new Set(safe(() => availableTechs(s, f), techsOf(f).filter((t) => !done.has(t.id) && t.requires.every((r) => done.has(r))).map((t) => t.id)));
   const perTurn = safe(() => factionIncome(s, f).research, fs.income.research ?? 0);
   const cur = fs.researching ? TECHS[fs.researching] : null;
   const my = isMyTurn(s, store.ui);
@@ -80,7 +83,7 @@ export function ResearchModal() {
   const { pos, bands, w, h } = LAYOUT;
   return (
     <Modal size="xl" title="Research" icon={<Icon k="resources/research.png" size={40} />} onClose={() => store.closeModal()}
-      sub={<span>{fs.techs.length} of {TECH_LIST.length} discovered · <ResIcon r="research" size={14} /> {fmt(perTurn)} per turn</span>}>
+      sub={<span>{fs.techs.length} of {techsOf(f).length} discovered · <ResIcon r="research" size={14} /> {fmt(perTurn)} per turn</span>}>
       <div class={cls('research-current', !cur && 'none')}>
         {cur ? (
           <>
@@ -104,7 +107,7 @@ export function ResearchModal() {
             </div>
           ))}
           <svg class="tech-links" viewBox={`0 0 ${w} ${h}`} style={{ width: `${w}rem`, height: `${h}rem` }} aria-hidden="true">
-            {TECH_LIST.flatMap((t) => t.requires.map((r) => {
+            {techsOf(f).flatMap((t) => t.requires.map((r) => {
               const a = pos[r], b = pos[t.id];
               if (!a || !b) return null;
               const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2;
@@ -117,13 +120,15 @@ export function ResearchModal() {
               );
             }))}
           </svg>
-          {TECH_LIST.map((t) => {
+          {techsOf(f).map((t) => {
             const p = pos[t.id];
             const isDone = done.has(t.id);
             const isCur = fs.researching === t.id;
             const isAvail = !isDone && avail.has(t.id);
             const state = isDone ? 'done' : isCur ? 'current' : isAvail ? 'available' : 'locked';
             const missing = t.requires.filter((r) => !done.has(r));
+            // Buildings the tech is studied in (a Forge, a Mage Tower): shown met or missing.
+            const lacking = isDone ? [] : safe(() => missingTechNeeds(s, f, t.id), []);
             // Progress belongs to its project: what this one already holds (running or shelved),
             // plus the surplus that goes into the next choice when nothing is being researched.
             const prog = safe(() => techProgress(s, f, t.id), 0);
@@ -143,6 +148,11 @@ export function ResearchModal() {
                     <span key={r} class={done.has(r) ? 't-good' : 't-bad'}>{i > 0 ? ', ' : ''}{TECHS[r].name}</span>
                   ))}</div>
                 )}
+                {!isDone && (t.needs?.length ?? 0) > 0 && (
+                  <div class="tip-note">Needs: {t.needs!.map((n, i) => (
+                    <span key={n.building} class={lacking.includes(n) ? 't-bad' : 't-good'}>{i > 0 ? ', ' : ''}{techNeedText(n, f)}</span>
+                  ))}</div>
+                )}
                 {isDone && <div class="tip-note t-good">Researched</div>}
                 {!isDone && !isCur && prog > 0 && <div class="tip-note t-dim">{fmt(prog)} / {t.cost} already researched</div>}
                 {isAvail && !isCur && my && <div class="tip-note t-gold">Click to research{cur ? ` (${cur.name} keeps its progress)` : ''}</div>}
@@ -159,6 +169,7 @@ export function ResearchModal() {
                     {isDone ? <span class="t-good">Researched</span>
                       : isCur ? <span>{fmt(fs.researchProgress)} / {t.cost}</span>
                         : missing.length ? <span><Sym name="lock" /> {missing.map((r) => TECHS[r].name).join(', ')}</span>
+                          : lacking.length ? <span><Sym name="lock" /> Needs {lacking.map((n) => techNeedText(n, f)).join(', ')}</span>
                           : <span><ResIcon r="research" size={13} /> {prog > 0 ? `${fmt(prog)} / ` : ''}{t.cost}{Number.isFinite(turns) ? ` · ${turns}t` : ''}</span>}
                   </span>
                 </span>

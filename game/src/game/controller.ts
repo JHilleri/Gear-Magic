@@ -2265,7 +2265,8 @@ class Controller implements GameController {
               break;
             }
             case 'rally': at(t + 0.1, 'turnHorn', from, 0.7); break;
-            case 'fortify': at(t, 'equip', from); at(t + 0.15, 'bless', from, 0.7); break;
+            case 'recover': at(t, 'equip', from); at(t + 0.15, 'bless', from, 0.7); break;
+            case 'whirlwind': at(t, 'magicWhoosh', from, 0.7); break;
             case 'powerstrike': at(t, 'magicCast', from, 0.6, 0.6); break;
             case 'blink': at(t + 0.1, 'spawn', from); at(t + 1.2, 'spawn', h, 0.7, 1.2); break;
             default: break;

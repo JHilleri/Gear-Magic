@@ -98,16 +98,19 @@ describe('statBreakdown', () => {
     expect(lb.block.base).toBe(LEADER_STATS.block);
     expect(lb.block.contributions).toContainEqual({ source: ITEMS.tunic.name, kind: 'item', value: 1, item: 'tunic' });
 
-    // Two levels, one of them a +3 Strength pick: base is the commoner's again.
+    // A swordsman is trained to level 2 (Weapon Mastery); two more levels, one of them a +3 Strength
+    // pick: base is the commoner's again.
     const u = createUnit(s, { faction: 'valen', pos: at(2, 1), preset: 'swordsman' });
-    grantXp(s, u, 'melee', xpToNext(1) + xpToNext(2));
+    expect(u.level).toBe(2);
+    expect(u.learned).toEqual([{ level: 2, option: 'eff_attack' }]);
+    grantXp(s, u, 'melee', xpToNext(2) + xpToNext(3));
     u.levelUpOptions = [['stat_str', 'eff_attack', 'passive_ironskin'], ['eff_attack', 'stat_mov', 'passive_poison']];
     applyLevelOption(s, u, 'stat_str');
     applyLevelOption(s, u, 'eff_attack');
     const ub = statBreakdown(s, u);
     for (const k of KEYS) expect(ub[k].base).toBe(COMMONER_STATS[k]);
-    expect(ub.str.contributions).toContainEqual({ source: 'Level 2: +3 Strength', kind: 'other', value: 3, option: 'stat_str' });
-    expect(ub.maxHp.contributions).toContainEqual({ source: `Level-ups (2 × +${HP_PER_LEVEL})`, kind: 'other', value: 2 * HP_PER_LEVEL });
+    expect(ub.str.contributions).toContainEqual({ source: 'Level 3: +3 Strength', kind: 'other', value: 3, option: 'stat_str' });
+    expect(ub.maxHp.contributions).toContainEqual({ source: `Level-ups (3 × +${HP_PER_LEVEL})`, kind: 'other', value: 3 * HP_PER_LEVEL });
     expectExact(s, u);
   });
 
@@ -116,12 +119,13 @@ describe('statBreakdown', () => {
     const knight = createUnit(s, { faction: 'ashen', pos: at(1, 1), preset: 'knight' });
     // Two +Armor picks (+1 block, +5% armor each): the house's 5, shield 5, plate 25 and both
     // buffs (10 + 20) then come to 75%, over the cap.
-    grantXp(s, knight, 'melee', xpToNext(1) + xpToNext(2));
+    grantXp(s, knight, 'melee', xpToNext(knight.level) + xpToNext(knight.level + 1));
     knight.levelUpOptions = [['stat_armor', 'stat_str', 'stat_hp'], ['stat_armor', 'stat_str', 'stat_hp']];
     applyLevelOption(s, knight, 'stat_armor');
     applyLevelOption(s, knight, 'stat_armor');
-    knight.passives.push('ironskin');
-    knight.buffs.push({ id: 'bless', turns: 2, damageMult: 1.2, armor: 10 }, { id: 'fortify', turns: 1, armor: 20 }, { id: 'haste', turns: 1 });
+    knight.passives.push('ironskin', 'fortify');
+    knight.ranks = { fortify: 2 }; // holding ground: +20% armor
+    knight.buffs.push({ id: 'bless', turns: 2, damageMult: 1.2, armor: 10 }, { id: 'haste', turns: 1 });
     const bd = statBreakdown(s, knight);
     expect(bd.mov.contributions).toContainEqual({ source: ITEMS.horse.name, kind: 'mount', value: 3, item: 'horse' });
     expect(bd.mov.contributions).toContainEqual({ source: ITEMS.plate.name, kind: 'item', value: -1, item: 'plate' });
@@ -132,7 +136,7 @@ describe('statBreakdown', () => {
     expect(bd.block.total).toBe(2 + 2 + 3 + 1); // picks, shield, plate, Iron Skin (rank 1)
     expect(bd.armor.contributions.some((c) => c.passive === 'ironskin')).toBe(false);
     expect(bd.armor.contributions).toContainEqual(expect.objectContaining({ kind: 'buff', buff: 'bless', value: 10 }));
-    expect(bd.armor.contributions).toContainEqual(expect.objectContaining({ kind: 'buff', buff: 'fortify', value: 20 }));
+    expect(bd.armor.contributions).toContainEqual(expect.objectContaining({ kind: 'passive', passive: 'fortify', value: 20 }));
     const cap = bd.armor.contributions.at(-1)!;
     expect(cap).toMatchObject({ kind: 'other', source: `Armor cap (${ARMOR_MAX})` });
     expect(cap.value).toBeLessThan(0);
@@ -151,7 +155,7 @@ describe('statBreakdown', () => {
 
     // Monsters wear nothing: their stats are their own (plus buffs), never the house's.
     const golem = createUnit(s, { faction: 'valen', pos: at(3, 1), monster: 'elemental' });
-    golem.buffs.push({ id: 'fortify', turns: 1, armor: 20 });
+    golem.buffs.push({ id: 'bless', turns: 1, armor: 20 });
     const gb = statBreakdown(s, golem);
     expect(gb.armor.base).toBe(MONSTERS.elemental.stats.armor);
     expect(gb.armor.contributions).toEqual([expect.objectContaining({ kind: 'buff', value: 20 })]);

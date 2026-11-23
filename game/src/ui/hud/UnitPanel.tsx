@@ -39,7 +39,6 @@ const EFF_NAMES: Record<string, string> = {
 
 const BUFF_INFO: Record<string, { name: string; icon: string; text: (b: Unit['buffs'][number]) => string }> = {
   bless: { name: 'Blessed', icon: 'star', text: (b) => `+${Math.round(((b.damageMult ?? 1.2) - 1) * 100)}% damage, +${b.armor ?? 10}% armor` },
-  fortify: { name: 'Fortified', icon: 'shield', text: (b) => `+${b.armor ?? 7.5}% armor` },
   haste: { name: 'Hasted', icon: 'boot', text: () => 'Extra movement this turn' },
   powerstrike: { name: 'Power Strike', icon: 'sword', text: (b) => `Next melee attack deals ${Math.round(((b.damageMult ?? 1.15) - 1) * 100)}% more damage` },
   farsight: { name: 'Farsight', icon: 'eye', text: () => 'Revealing a distant area' },

@@ -59,8 +59,18 @@ export const mendHp = (r: number): number => 15 + 5 * (r - 1);
 export const fireboltDamage = (r: number): number => 18 + 6 * (r - 1);
 /** Rally: movement given to each ally. */
 export const rallyMp = (r: number): number => 2 + (r - 1);
-/** Fortify: armor % until the next turn (7.5 a rank; no block: that is Iron Skin's and the shield's). */
-export const fortifyArmor = (r: number): number => 7.5 * r;
+/** Fortify: armor % while the unit holds its ground (10 a rank; no block: that is Iron Skin's and the shield's). */
+export const fortifyArmor = (r: number): number => 10 * r;
+/** Whirlwind: share of melee damage dealt to every adjacent enemy (before block and armor). */
+export const whirlwindShare = (r: number): number => Math.min(1, 0.6 + 0.1 * (r - 1));
+/** Second Wind: HP the unit heals itself (weak next to Mend; it also cures poison). */
+export const recoverHp = (r: number): number => 8 + 4 * (r - 1);
+/** Industrious: output multiplier of the building the unit works (and of its build points). */
+export const industriousMult = (r: number): number => 1 + 0.25 * r;
+/** Fire Magic: damage multiplier of magic attacks. */
+export const fireMagicMult = (r: number): number => 1 + 0.15 * r;
+/** Healing Aura: HP adjacent allies heal at the start of each turn (weak: 2 a rank). */
+export const auraHeal = (r: number): number => 2 * r;
 /** Blink: teleport range. */
 export const blinkRange = (r: number): number => 3 + (r - 1);
 
@@ -92,7 +102,15 @@ export function augmentText(id: AugmentId, r: number): string {
     case 'heal': return `Heal an adjacent ally (or yourself) for ${mendHp(n)} HP and cure poison.`;
     case 'firebolt': return `Hurl a bolt of fire: ${fireboltDamage(n)} damage to an enemy within 3 hexes, ignoring block and armor, no retaliation.`;
     case 'rally': return `Allies within 2 hexes gain +${rallyMp(n)} movement this turn (not units that have already attacked). Free: does not use the action.`;
-    case 'fortify': return `+${fortifyArmor(n)}% armor until your next turn. Uses the action: no attack after it (movement stays).`;
+    case 'fortify': return `+${fortifyArmor(n)}% armor while holding ground: any turn the unit has not moved (it may still attack).`;
+    case 'industrious': return `+${pct(industriousMult(n) - 1)}% output of the building this unit works, and +${pct(industriousMult(n) - 1)}% build speed.`;
+    case 'firemagic': return `Magic attacks deal ${pct(fireMagicMult(n) - 1)}% more damage.`;
+    case 'whitemagic': return n > 1
+      ? `At the start of each turn, cures this unit and adjacent allies of poison and heals the poisoned ones ${3 * (n - 1)} HP.`
+      : 'At the start of each turn, cures this unit and adjacent allies of poison.';
+    case 'healaura': return `Adjacent allies heal ${auraHeal(n)} HP at the start of each turn.`;
+    case 'whirlwind': return `Strike every adjacent enemy with your melee attack at ${pct(whirlwindShare(n))}% damage, no retaliation.`;
+    case 'recover': return `Heal yourself ${recoverHp(n)} HP and cure poison.`;
     case 'blink': return `Teleport to an empty hex within ${blinkRange(n)}.`;
     case 'masonry': return 'Permanently learned: this unit can build Watchtowers.';
     case 'devotion': return 'Permanently learned: this unit can build Shrines.';

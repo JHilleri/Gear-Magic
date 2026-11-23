@@ -5,10 +5,13 @@ import { BUILDINGS } from '../../data/buildings';
 import { upkeepText, FACTIONS } from '../../data/factions';
 import { ITEMS } from '../../data/items';
 import { COMMONER_COST, COMMONER_STATS, PRESETS } from '../../data/presets';
+import { LEVEL_OPTION_BY_ID, unlockedBy } from '../../data/skills';
 import { recruitOptions } from '../../sim/actions';
 import { presetCost } from '../../sim/economy';
 import { buildingName } from '../../sim/houses';
 import { techDamageMult } from '../../sim/research';
+import { EFFICIENCY_STEP, HP_PER_LEVEL } from '../../sim/units';
+import { fireMagicMult } from '../../data/ranks';
 import { Cost, TipCard } from '../common';
 import { act, useUi } from '../ctx';
 import { Icon, Portrait } from '../icons';
@@ -57,7 +60,10 @@ export function RecruitModal() {
           const main = p.items.map((i) => ITEMS[i]).find((d) => d.attack);
           // The recruit's real numbers: commoner + house traits + items, damage as the unit panel shows it.
           // (the house's own body: the undead's dead have half the commoner's stats)
-          const stat = (k: keyof UnitStats) => (fd.unitBase ?? COMMONER_STATS)[k] + (fd.statMods?.[k] ?? 0) + p.items.reduce((a, i) => a + (ITEMS[i].stats?.[k] ?? 0), 0);
+          // A trained preset arrives at level 2 with its perks: +4 HP, and their stats and damage.
+          const perks = (p.perks ?? []).map((id) => LEVEL_OPTION_BY_ID[id]).filter(Boolean);
+          const stat = (k: keyof UnitStats) => (fd.unitBase ?? COMMONER_STATS)[k] + (fd.statMods?.[k] ?? 0) + p.items.reduce((a, i) => a + (ITEMS[i].stats?.[k] ?? 0), 0)
+            + perks.reduce((a, o) => a + (o.stat?.[k] ?? 0), 0) + (k === 'maxHp' && perks.length ? HP_PER_LEVEL : 0);
           const armor = stat('armor');
           const block = stat('block');
           const mov = stat('mov');
@@ -67,6 +73,10 @@ export function RecruitModal() {
             let mult = safe(() => techDamageMult(s, f), 1);
             mult *= atk.kind === 'melee' ? fd.meleeMult ?? 1 : atk.kind === 'ranged' ? fd.rangedMult ?? 1 : fd.magicMult ?? 1;
             if (atk.kind === 'magic') for (const i of p.items) mult *= ITEMS[i].magicDamageMult ?? 1;
+            for (const o of perks) {
+              if (o.efficiency === (atk.kind === 'melee' ? 'attack' : atk.kind)) mult *= EFFICIENCY_STEP;
+              if (o.passive === 'firemagic' && atk.kind === 'magic') mult *= fireMagicMult(1);
+            }
             return Math.max(1, Math.round((atk.base + Math.floor(Math.max(0, st) / 2)) * mult));
           })() : 0;
           return (
@@ -85,7 +95,15 @@ export function RecruitModal() {
                     </span>
                   ))}
                 </div>
-                <div class="pc-desc">{p.description}</div>
+                {(p.perks ?? []).map((id) => LEVEL_OPTION_BY_ID[id]).filter(Boolean).map((o) => (
+                  <div key={o.id} class="pc-perk" {...tip(<TipCard icon={<Icon k={o.icon} size={36} />} title={o.name} sub="Starts at level 2 with this perk">
+                    {o.description}
+                    <div class="t-dim">Opens {unlockedBy(o.id).map((x) => x.name).join(', ')}</div>
+                  </TipCard>)}>
+                    <Icon k={o.icon} size={20} /><span>Level 2 · {o.name}</span>
+                  </div>
+                ))}
+                <div class="pc-desc">{p.description.replace(/ Level 2: [^.]*\.$/, '')}</div>
                 <div class="pc-stats">
                   <span {...tip('Damage per strike before the target\'s block and armor × strikes')}>{atk ? `${atk.name} ${dmg}×${atk.strikes}` : 'Fists 3×2'}</span>
                   <span {...tip('Block: damage taken off every strike that hits · Armor: share of the rest taken off')}>Block {block} · Armor {armor}%</span>

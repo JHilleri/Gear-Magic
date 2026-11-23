@@ -3,18 +3,21 @@ import type { GameEvent, GameState, PassiveId, ActiveId, SkillOptionDef, Unit, U
 import { LEVEL_OPTIONS, LEVEL_OPTION_BY_ID, LEADER_XP_MULT, XP_CATEGORIES, xpToNext, zeroXp } from '../data/skills';
 import { augmentRank, isUpgradable, type AugmentId } from '../data/ranks';
 import { rand } from '../core/rng';
+import { FACTIONS } from '../data/factions';
+import { levelOptionCount } from './research';
 import { addLog } from './state';
-import { canBuildWith, getAttackDefs, effectiveStats, mainAttackKind } from './units';
+import { canBuildWith, getAttackDefs, effectiveStats, learnOption, mainAttackKind } from './units';
 import { computeVisibility } from './visibility';
 
 /** Max HP gained (and healed) on every level-up. */
 export const LEVEL_HP_GAIN = 4;
 /** Multiplier applied by each efficiency pick. */
-export const EFFICIENCY_STEP = 1.25;
+export { EFFICIENCY_STEP } from './units';
 
 const XP_CATS = XP_CATEGORIES;
 const ECONOMY_PASSIVES: PassiveId[] = ['harvester', 'prospector', 'manaspring', 'scholar'];
-const MONSTER_ACTIVES: ActiveId[] = ['powerstrike', 'fortify'];
+const MONSTER_ACTIVES: ActiveId[] = ['powerstrike', 'whirlwind'];
+const CIVIL_PASSIVES: PassiveId[] = ['industrious', 'whitemagic', 'healaura', 'firemagic'];
 /** Actives that are permanent knowledge (building unlocks), not battlefield skills. */
 const PERMANENT_ACTIVES: ActiveId[] = ['masonry', 'devotion'];
 
@@ -26,7 +29,7 @@ export function queueLevelOffer(state: GameState, unit: Unit): void {
   const mix = { ...unit.levelXpByCat };
   const mixes = unit.levelUpXp ?? (unit.levelUpXp = []);
   while (mixes.length < unit.levelUpOptions.length) mixes.push(mix); // keep both queues aligned
-  unit.levelUpOptions.push(drawOptions(state, unit, 3, new Set(), mix));
+  unit.levelUpOptions.push(drawOptions(state, unit, levelOptionCount(state, unit.faction), new Set(), mix));
   mixes.push(mix);
 }
 
@@ -82,8 +85,48 @@ export function settleLevelUps(state: GameState, unit: Unit, cat: XpCategory | n
   return events;
 }
 
-/** Whether a level option can still do anything for this unit. */
-export function optionEligible(unit: Unit, opt: SkillOptionDef): boolean {
+/** Does `unit` hold the perk of option `id` (a passive or active it has, an efficiency it raised)? */
+export function hasPerk(unit: Unit, id: string): boolean {
+  const o = LEVEL_OPTION_BY_ID[id];
+  if (!o) return false;
+  switch (o.kind) {
+    case 'passive': return !!o.passive && unit.passives.includes(o.passive);
+    case 'active': return !!o.active && unit.actives.includes(o.active);
+    case 'efficiency': return !!o.efficiency && (unit.efficiency[o.efficiency] ?? 1) > 1;
+    default: return (unit.learned ?? []).some((l) => l.option === id);
+  }
+}
+
+/**
+ * The perk tree (DESIGN §4.7): an advanced perk is on offer only to a unit holding one of its
+ * required perks. A perk the unit already has keeps ranking up whatever it holds (older saves),
+ * and beasts follow no school: they skip the tree.
+ */
+export function prerequisiteMet(unit: Unit, opt: SkillOptionDef): boolean {
+  if (!opt.requires?.length || unit.monster) return true;
+  return hasPerk(unit, opt.id) || opt.requires.some((r) => hasPerk(unit, r));
+}
+
+/**
+ * A perk taught by a school (DESIGN §4.7, §6) is only offered once the unit's house knows the
+ * technology. A perk already held keeps ranking up, and beasts and the wilds follow no school.
+ */
+export function techMet(state: GameState, unit: Unit, opt: SkillOptionDef): boolean {
+  if (!opt.tech || unit.monster || unit.faction === 'neutral') return true;
+  return hasPerk(unit, opt.id) || !!state.factions[unit.faction]?.techs.includes(opt.tech);
+}
+
+/** A house that never eats (the undead) has no use for the food perks: they are never offered to its units. */
+export function foodPerkUseful(unit: Unit, opt: SkillOptionDef): boolean {
+  if (opt.efficiency !== 'farming' && opt.passive !== 'harvester') return true;
+  return unit.monster ? true : FACTIONS[unit.faction]?.eats !== false;
+}
+
+/** Whether a level option can be offered to this unit: it still does something and its branch is open. */
+export function optionEligible(unit: Unit, opt: SkillOptionDef, state?: GameState): boolean {
+  if (!prerequisiteMet(unit, opt)) return false;
+  if (state && !techMet(state, unit, opt)) return false;
+  if (!foodPerkUseful(unit, opt)) return false;
   switch (opt.kind) {
     case 'stat':
       return true; // stats are always on the table
@@ -101,7 +144,7 @@ export function optionEligible(unit: Unit, opt: SkillOptionDef): boolean {
       // An owned augment stays on offer: learning it again is one more rank (DESIGN §4.8).
       if (!opt.passive || (unit.passives.includes(opt.passive) && !isUpgradable(opt.passive))) return false;
       if (unit.monster) {
-        if (ECONOMY_PASSIVES.includes(opt.passive) || opt.passive === 'inspiring') return false;
+        if (ECONOMY_PASSIVES.includes(opt.passive) || CIVIL_PASSIVES.includes(opt.passive) || opt.passive === 'inspiring') return false;
         if (opt.passive === 'marksman') return getAttackDefs(unit).some((a) => a.kind === 'ranged');
       }
       return true;
@@ -115,8 +158,8 @@ export function optionEligible(unit: Unit, opt: SkillOptionDef): boolean {
   }
 }
 
-function eligibleOptions(unit: Unit, exclude: ReadonlySet<string>): SkillOptionDef[] {
-  return LEVEL_OPTIONS.filter((o) => !exclude.has(o.id) && optionEligible(unit, o));
+function eligibleOptions(state: GameState, unit: Unit, exclude: ReadonlySet<string>): SkillOptionDef[] {
+  return LEVEL_OPTIONS.filter((o) => !exclude.has(o.id) && optionEligible(unit, o, state));
 }
 
 /** Weight kept by the remaining options of a kind already on offer (offers spread across kinds). */
@@ -132,7 +175,7 @@ const augmentOf = (o: SkillOptionDef): AugmentId | undefined => (o.kind === 'pas
 const BOW_OPTIONS = new Set(['active_volley', 'eff_ranged', 'passive_marksman']);
 /** Likewise, melee-only options are less likely for a unit whose main weapon shoots or casts (an archer). */
 const NO_MELEE_FACTOR = 0.4;
-const MELEE_ONLY_OPTIONS = new Set(['stat_str', 'eff_attack', 'passive_poison', 'passive_berserker', 'active_powerstrike']);
+const MELEE_ONLY_OPTIONS = new Set(['stat_str', 'eff_attack', 'passive_poison', 'passive_berserker', 'active_powerstrike', 'active_whirlwind']);
 
 /**
  * Weighted draw without replacement (DESIGN §4.7 weighting by the XP mix `mix`, default: this
@@ -146,7 +189,7 @@ function drawOptions(
   state: GameState, unit: Unit, count: number, exclude: ReadonlySet<string>,
   mix: Record<XpCategory, number> = unit.levelXpByCat, taken: readonly string[] = [],
 ): string[] {
-  const pool = eligibleOptions(unit, exclude);
+  const pool = eligibleOptions(state, unit, exclude);
   let total = 0;
   for (const c of XP_CATS) total += mix[c] ?? 0;
   const shareOf = (o: SkillOptionDef): number => {
@@ -204,7 +247,7 @@ function drawOptions(
 
 /** Draw 3 distinct option ids weighted by levelXpByCat shares (+ base weight + state RNG). Excludes owned passives/actives and inapplicable options (e.g. monsters). */
 export function rollLevelOptions(state: GameState, unit: Unit): string[] {
-  return drawOptions(state, unit, 3, new Set());
+  return drawOptions(state, unit, levelOptionCount(state, unit.faction), new Set());
 }
 
 /** Null if `optionId` is a valid pick for the unit's first pending level-up, else a reason. */
@@ -224,35 +267,7 @@ export function applyLevelOption(state: GameState, unit: Unit, optionId: string)
   if (canApplyLevelOption(state, unit, optionId) !== null) return [];
   const def = LEVEL_OPTION_BY_ID[optionId];
   const before = effectiveStats(state, unit);
-  switch (def.kind) {
-    case 'stat':
-      for (const [k, v] of Object.entries(def.stat ?? {}) as [keyof UnitStats, number][]) {
-        unit.base[k] += v;
-        if (k === 'maxHp') unit.hp += v; // new vigour comes with the hit points
-      }
-      break;
-    case 'efficiency':
-      if (def.efficiency) {
-        const cur = unit.efficiency[def.efficiency] ?? 1;
-        unit.efficiency[def.efficiency] = Math.round(cur * EFFICIENCY_STEP * 10000) / 10000;
-      }
-      break;
-    case 'passive':
-    case 'active': {
-      // New: learn it (rank 1). Already known: one rank more (DESIGN §4.8). Building unlocks
-      // ('masonry' / 'devotion') are permanent knowledge: knowing them is enough.
-      const id = (def.kind === 'passive' ? def.passive : def.active) as AugmentId | undefined;
-      if (!id) break;
-      const rank = augmentRank(unit, id);
-      if (rank === 0) {
-        if (def.kind === 'passive') unit.passives.push(def.passive!);
-        else unit.actives.push(def.active!);
-      } else if (isUpgradable(id)) {
-        (unit.ranks ??= {})[id] = rank + 1;
-      }
-      break;
-    }
-  }
+  learnOption(unit, def);
   const after = effectiveStats(state, unit);
   unit.hp = Math.max(1, Math.min(unit.hp, after.maxHp));
   // Level history (unit sheet): the oldest pending offer belongs to the earliest level still unresolved.
@@ -270,7 +285,7 @@ export function applyLevelOption(state: GameState, unit: Unit, optionId: string)
       const mix = unit.levelUpXp?.[k] ?? unit.levelXpByCat;
       for (let i = 0; i < set.length; i++) {
         const o = LEVEL_OPTION_BY_ID[set[i]];
-        if (o && optionEligible(unit, o)) continue;
+        if (o && optionEligible(unit, o, state)) continue;
         const repl = drawOptions(state, unit, 1, new Set(set), mix, set.filter((_, j) => j !== i));
         if (repl.length > 0) set[i] = repl[0];
         else { set.splice(i, 1); i--; }
@@ -301,26 +316,26 @@ export function unitRole(unit: Unit): Role {
 /** Preference scores per role (higher = better). Options not listed get a small generic score. */
 const ROLE_PREFS: Record<Role, Record<string, number>> = {
   builder: {
-    eff_building: 10, eff_mining: 8, eff_farming: 8, eff_gathering: 7, eff_trade: 6, eff_research: 5,
+    passive_industrious: 11, eff_building: 10, eff_mining: 8, eff_farming: 8, eff_gathering: 7, eff_trade: 6, eff_research: 5,
     passive_harvester: 7, passive_prospector: 7, passive_scholar: 6, active_masonry: 6, active_devotion: 5,
-    passive_pathfinder: 3, stat_hp: 3, stat_mov: 2, active_fortify: 2,
+    passive_pathfinder: 3, stat_hp: 3, stat_mov: 2, passive_fortify: 2,
   },
   fighter: {
-    stat_str: 9, eff_attack: 9, stat_armor: 7, stat_hp: 7, passive_ironskin: 7, active_powerstrike: 6,
-    passive_berserker: 5, passive_vampiric: 6, passive_poison: 6, passive_regeneration: 5, active_fortify: 5,
+    stat_str: 8, eff_attack: 10, active_whirlwind: 6, active_recover: 4, stat_armor: 7, stat_hp: 7, passive_ironskin: 7, active_powerstrike: 6,
+    passive_berserker: 5, passive_vampiric: 6, passive_poison: 6, passive_regeneration: 5, passive_fortify: 5,
     passive_skirmisher: 4, stat_mov: 3, passive_reflexes: 6,
   },
   archer: {
-    stat_dex: 10, eff_ranged: 9, passive_marksman: 8, active_volley: 7, passive_skirmisher: 4,
+    stat_dex: 9, eff_ranged: 10, passive_marksman: 8, active_volley: 7, passive_skirmisher: 4,
     stat_hp: 4, stat_mov: 3, stat_vis: 3, stat_armor: 3, passive_pathfinder: 3, passive_reflexes: 3,
   },
   mage: {
-    stat_int: 10, eff_magic: 9, active_firebolt: 8, passive_manaspring: 6, eff_mana: 6, active_heal: 6,
+    stat_int: 9, passive_firemagic: 10, eff_magic: 9, active_firebolt: 8, passive_whitemagic: 7, passive_healaura: 5, passive_manaspring: 6, eff_mana: 6, active_heal: 6,
     passive_regeneration: 4, active_blink: 4, stat_hp: 4, passive_scholar: 3,
   },
   leader: {
     passive_leadership: 10, stat_hp: 8, stat_armor: 8, passive_inspiring: 7, active_rally: 7, passive_ironskin: 7,
-    active_fortify: 5, stat_str: 4, eff_attack: 4, passive_regeneration: 4, eff_trade: 3, passive_reflexes: 6,
+    passive_fortify: 5, stat_str: 4, eff_attack: 4, passive_regeneration: 4, eff_trade: 3, passive_reflexes: 6,
   },
 };
 

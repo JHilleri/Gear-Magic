@@ -23,8 +23,8 @@ describe('attribute rows', () => {
   it('list every stat in order, and base + parts = total = effective stats', () => {
     const s = makeTestState();
     const knight = makeTestUnit(s, 'valen', at(2, 2), {
-      items: ['sword', 'shield', 'plate', 'amulet', 'horse'], passives: ['ironskin'],
-      buffs: [{ id: 'fortify', turns: 1, armor: 20 }, { id: 'bless', turns: 2, damageMult: 1.2, armor: 10 }],
+      items: ['sword', 'shield', 'plate', 'amulet', 'horse'], passives: ['ironskin', 'fortify'], ranks: { fortify: 2 },
+      buffs: [{ id: 'bless', turns: 2, damageMult: 1.2, armor: 10 }],
       base: { ...COMMONER_STATS, armor: 15 }, // a hardened veteran: 15% armor of its own
     });
     const eff = effectiveStats(s, knight);
@@ -37,8 +37,8 @@ describe('attribute rows', () => {
     }
     const armor = rows.find((r) => r.key === 'armor')!;
     expect(armor.unit).toBe('%');
-    // Base 15, shield 5, plate 25, both buffs (20 + 10), then the 70 cap.
-    expect(armor.parts.map((p) => p.tone)).toEqual(['item', 'item', 'buff', 'buff', 'limit']);
+    // Base 15, shield 5, plate 25, Fortify II 20 (holding ground), Blessing 10, then the 70 cap.
+    expect(armor.parts.map((p) => p.tone)).toEqual(['item', 'item', 'passive', 'buff', 'limit']);
     expect(armor.total).toBe(70);
     const block = rows.find((r) => r.key === 'block')!;
     expect(block.unit).toBe('');
@@ -160,7 +160,7 @@ describe('experience', () => {
     const ranged = optionsFavouredBy('ranged').map((o) => o.id);
     expect(ranged).toEqual(expect.arrayContaining(['stat_dex', 'eff_ranged', 'passive_marksman', 'active_volley']));
     for (const melee of ['stat_str', 'eff_attack', 'passive_poison', 'passive_berserker', 'active_powerstrike']) expect(ranged).not.toContain(melee);
-    expect(kindSummary(optionsFavouredBy('building'))).toBe('1 attribute · 1 efficiency · 3 active skills');
+    expect(kindSummary(optionsFavouredBy('building'))).toBe('1 attribute · 1 efficiency · 2 passives · 3 active skills');
     expect(kindSummary([])).toBe('');
   });
 });

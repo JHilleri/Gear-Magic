@@ -147,6 +147,8 @@ export function unitRole(u: Unit): string {
   const e = u.equipment;
   switch (e.main) {
     case 'tools': return 'Builder';
+    case 'club': return e.mount ? 'Raider' : 'Militia';
+    case 'steelsword': case 'runesword':
     case 'sword': return e.mount ? 'Knight' : e.body === 'plate' ? 'Man-at-Arms' : 'Swordsman';
     case 'spear': return e.mount ? 'Lancer' : 'Spearman';
     case 'axe': return e.mount ? 'Raider' : 'Axeman';
@@ -157,15 +159,7 @@ export function unitRole(u: Unit): string {
   }
 }
 
-/** Research a preset's items need before it can be recruited (empty: none). Static over PRESETS/ITEMS. */
-export function presetTechs(p: PresetId): TechId[] {
-  const out: TechId[] = [];
-  for (const i of PRESETS[p]?.items ?? []) {
-    const t = ITEMS[i]?.unlock;
-    if (t && !out.includes(t)) out.push(t);
-  }
-  return out;
-}
+export { presetTechs } from '../sim/research';
 
 /** Body armour with its own portrait (and model): '<race>_padded', while the sim still calls the body 'commoner'. */
 const PADDED_ITEM: ItemId = 'tunic';

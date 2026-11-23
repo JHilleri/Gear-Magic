@@ -8,7 +8,7 @@ import { TECH_LIST } from '../../data/research';
 import { TERRAIN } from '../../data/terrain';
 import { baseOutput, buildingDescription, buildingName, workedOnly } from '../../sim/houses';
 import {
-  BARE_WORKER_MULT, buildingOutput, buildingXpPerTurn, hasWorkableOutput, maxBuildingLevel, siteError, territoryOwner, workerMult, workerOf,
+  BARE_WORKER_MULT, buildingOutput, industryOf, buildingXpPerTurn, hasWorkableOutput, maxBuildingLevel, siteError, territoryOwner, workerMult, workerOf,
   WORK_XP, WORKER_MULT, workerResourceMult,
 } from '../../sim/economy';
 import { buildingUnlocked } from '../../sim/research';
@@ -83,7 +83,7 @@ function WorkerLine({ s, b, own }: { s: GameState; b: Building; own: boolean }) 
   const hi = Math.max(...totals);
   const withEff = hi > base + 1e-9;
   return (
-    <div class="tp-note tp-worker" {...tip(`${w.name} stands here and works it: ${fmtMult(base)} ${tools ? "with Builder's Tools" : `bare-handed (${fmtMult(WORKER_MULT)} with Builder's Tools)`}${withEff ? `, times its work efficiencies: ${lo === hi ? fmtMult(hi) : `${fmtMult(lo)}–${fmtMult(hi)}`} in all` : ''}. It earns ${WORK_XP} XP each turn it does not act.`)}>
+    <div class="tp-note tp-worker" {...tip(`${w.name} stands here and works it: ${fmtMult(base)} ${tools ? "with Builder's Tools" : `bare-handed (${fmtMult(WORKER_MULT * industryOf(w))} with Builder's Tools)`}${withEff ? `, times its work efficiencies: ${lo === hi ? fmtMult(hi) : `${fmtMult(lo)}–${fmtMult(hi)}`} in all` : ''}. It earns ${WORK_XP} XP each turn it does not act.`)}>
       <Sym name="hammer" />
       <span>Worked by <b>{w.name}</b>: {fmtMult(base)} {tools ? "with Builder's Tools" : 'bare-handed'}
         {withEff && <span class="t-good"> ({lo === hi ? fmtMult(hi) : `up to ${fmtMult(hi)}`} with its efficiencies)</span>}</span>

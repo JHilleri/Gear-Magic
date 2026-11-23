@@ -75,10 +75,13 @@ describe('units', () => {
   });
   it('lists the research each recruit preset needs', () => {
     expect(presetTechs('commoner')).toEqual([]);
-    expect(presetTechs('swordsman')).toEqual([]);
-    expect(presetTechs('archer')).toEqual(['tanning']);   // the Longbow is free, leather is not
-    expect(presetTechs('apprentice').sort()).toEqual(['arcana', 'wandcraft']);
-    expect(presetTechs('battlemage').sort()).toEqual(['arcana', 'jewelcraft']);
+    expect(presetTechs('militia')).toEqual([]);            // club and wooden shield: no research at all
+    expect(presetTechs('swordsman')).toEqual(['ironworking']);
+    expect(presetTechs('archer')).toEqual(['archery', 'tanning']);
+    // A trained mage needs the school of its starting perk too (Fire Magic: Pyromancy).
+    expect(presetTechs('apprentice').sort()).toEqual(['arcana', 'pyromancy', 'wandcraft']);
+    expect(presetTechs('battlemage').sort()).toEqual(['arcana', 'jewelcraft', 'pyromancy']);
+    expect(presetTechs('whitemage').sort()).toEqual(['arcana', 'rites', 'wandcraft']);
   });
   it('resolves the selected unit from mode or selected hex (fog-aware)', () => {
     const s = makeTestState();

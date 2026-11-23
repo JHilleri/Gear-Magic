@@ -49,7 +49,7 @@ function devScene(seed: number): GameState {
   const settings: GameSettings = { mapSize: 'small', seed, playerFaction: 'valen', aiCount: 2, difficulty: 'normal' };
   const s = createGame(settings);
   const me = s.factions.valen;
-  me.techs = ['mining', 'tanning', 'polearms', 'crystallore', 'arcana', 'writing', 'shieldcraft', 'spell_heal', 'spell_fireball', 'wandcraft'];
+  me.techs = ['mining', 'tanning', 'polearms', 'crystallore', 'arcana', 'writing', 'shieldcraft', 'spell_heal', 'spell_fireball', 'wandcraft', 'archery', 'ironworking', 'pyromancy', 'rites', 'scholarship', 'mentorship'];
   me.researching = 'masonry';
   me.researchProgress = 22;
   Object.assign(me.resources, { gold: 142, food: 38, wood: 61, stone: 44, iron: 17, crystal: 12, mana: 46 });
@@ -82,10 +82,15 @@ function devScene(seed: number): GameState {
     commoner.levelXpByCat = { melee: 0, ranged: 24, building: 0, civic: 2, explore: 9, leader: 0, magic: 0 };
     commoner.xpByCat = { melee: 4, ranged: 57, building: 2, civic: 4, explore: 22, leader: 0, magic: 0 };
     commoner.pendingLevelUps = 1;
-    let opts: string[] = ['stat_dex', 'eff_ranged', 'active_volley'];
+    // A trained archer: Keen Eye from level 2 (the archery branch is open), Marksman since.
+    commoner.efficiency.ranged = 1.25;
+    commoner.passives.push('marksman');
+    let opts: string[] = ['stat_dex', 'passive_firemagic', 'active_volley'];
     try { opts = rollLevelOptions(s, commoner); } catch { /* keep fallback */ }
+    // Always show one base perk (what it opens) beside an advanced one.
+    if (!opts.includes('passive_firemagic')) opts[2] = 'passive_firemagic';
+    if (!opts.includes('active_volley')) opts[1] = 'active_volley';
     commoner.levelUpOptions = [opts];
-    commoner.passives = ['marksman'];
   }
   // A knight next to the leader with skills and a blessing.
   const kHex = freeAround(s, leader.pos, open);
@@ -286,7 +291,7 @@ class MockStore implements GameStore {
   }
   beginSkill(unit: UnitId, skill: ActiveId) {
     const s = this.state!;
-    if (['powerstrike', 'rally', 'fortify'].includes(skill)) { void this.dispatch({ type: 'skill', unit, skill }); return; }
+    if (['powerstrike', 'rally', 'whirlwind', 'recover'].includes(skill)) { void this.dispatch({ type: 'skill', unit, skill }); return; }
     void s;
     this.set({ mode: { kind: 'skill', unit, skill }, modal: null });
   }

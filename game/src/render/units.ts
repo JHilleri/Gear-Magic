@@ -5,7 +5,7 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import type { AttackKind, BodyVariant, FactionId, GameState, Gender, Hex, ItemId, MonsterKind, RaceId, StrikeEvent, Unit, UnitId } from '../core/types';
 import { hexToWorld, inBounds, tileIndex, worldToHex } from '../core/hex';
 import { FACTIONS } from '../data/factions';
-import { ITEMS } from '../data/items';
+import { ITEMS, itemLook } from '../data/items';
 import { bodyPaintKey, dressHead, patchBodyShader, type BodyPaint } from './appearance';
 import { attachCharacterRegalia, createCharacterTrinket } from './character-regalia';
 import { availableUnifiedBody, isUnifiedBody, dressUnifiedCharacter, updateUnifiedHair, disposeUnifiedCharacter } from './unified-character';
@@ -135,6 +135,8 @@ export function firstAvailable(keys: string[], has: (key: string) => boolean): s
   for (const k of keys) if (has(k)) return k;
   return null;
 }
+
+const lookOf = (i: ItemId | null): ItemId | null => (i ? itemLook(i) : i);
 
 function safeBody(u: Unit): BodyVariant {
   try { return bodyVariant(u); } catch {
@@ -784,7 +786,9 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     return Math.max(0.05, box.max.y - Math.min(0, box.min.y));
   }
 
-  function attachItem(v: UnitView, id: ItemId | string, grip: THREE.Object3D, isShield: boolean): Attachment {
+  function attachItem(v: UnitView, item: ItemId, grip: THREE.Object3D, isShield: boolean): Attachment {
+    // A steel or enchanted sword is drawn with the sword's model, a wooden shield with the shield's.
+    const id = itemLook(item);
     const glbKey = isShield ? `shield_${v.race}` : id;
     const glb = ctx.assets.model('items', glbKey) ?? (isShield ? ctx.assets.model('items', 'shield') : null);
     let obj: THREE.Object3D;
@@ -805,6 +809,8 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
       tipPos = im.tip.clone();
       glowInfo = im.glow;
     }
+    // The enchanted blade is alight along its length.
+    if (item === 'runesword') glowInfo = { pos: tipPos.clone().multiplyScalar(0.6), size: 0.34, color: '#7cc8ff' };
     const holder = new THREE.Group();
     holder.name = `item_${id}`;
     holder.add(obj);
@@ -856,7 +862,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     const main = u.equipment.main;
     const hold: ClipStyle['hold'] = !main ? 'none' : main === 'bow' ? 'bow' : main === 'spear' || main === 'staff' ? 'long' : 'weapon';
     const melee: ClipStyle['melee'] = main === 'spear' ? 'thrust' : !main ? 'punch' : 'swing';
-    return { race: u.race, hold, shield: u.equipment.off === 'shield', melee, mounted: !!u.equipment.mount };
+    return { race: u.race, hold, shield: !!u.equipment.off, melee, mounted: !!u.equipment.mount };
   }
 
   function buildModel(v: UnitView, u: Unit): void {
@@ -937,7 +943,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     // body
     // House leaders without a customizable look keep their authored identity mesh.
     const unifiedKey = u.race === 'human' && u.look ? availableUnifiedBody(ctx.assets, u.gender) : null;
-    const bodyKeys = unifiedKey ? [unifiedKey] : unitBodyKeys(u.race, body, u.equipment.body, u.isLeader && !u.look ? undefined : u.gender);
+    const bodyKeys = unifiedKey ? [unifiedKey] : unitBodyKeys(u.race, body, lookOf(u.equipment.body), u.isLeader && !u.look ? undefined : u.gender);
     const key = firstAvailable(bodyKeys, (k) => !!ctx.assets.skinned(k)) ?? bodyKeys[bodyKeys.length - 1];
     const sk = ctx.assets.skinned(key);
     let hipsH = 0.5;
@@ -946,13 +952,13 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
       const model = skeletonClone(sk.scene);
       const entry = ctx.assets.manifest.units?.[key];
       const unified = isUnifiedBody(entry) && !!u.gender && !!u.look;
-      if (u.race === 'human' && !unified) attachCharacterRegalia(ctx.assets, model, u.equipment.body, u.gender);
+      if (u.race === 'human' && !unified) attachCharacterRegalia(ctx.assets, model, lookOf(u.equipment.body), u.gender);
       const before = v.glbMats.length;
       adoptMaterials(v, model, undefined, 'body', u.isLeader);
       const bodyMats = v.glbMats.slice(before);
       // Looks: the face model, hair and beard on the head bone; then the body's own head is hidden or painted.
       if (unified) {
-        dressUnifiedCharacter(ctx.assets, model, entry, u.gender!, u.look!, u.equipment.body,
+        dressUnifiedCharacter(ctx.assets, model, entry, u.gender!, u.look!, lookOf(u.equipment.body),
           (piece) => adoptMaterials(v, piece, undefined, 'other'));
         v.unifiedRoot = model;
       } else {

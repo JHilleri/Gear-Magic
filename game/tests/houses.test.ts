@@ -78,9 +78,9 @@ describe('house resources and costs', () => {
     expect(buildingOutput(s, arena)).toEqual({}); // empty: nothing
     const w = makeTestUnit(s, 'thorn', arena.pos, { base: { maxHp: 30, str: 0, dex: 4, int: 3, armor: 0, block: 0, mov: 5, vis: 4 } });
     expect(workerOf(s, arena)?.id).toBe(w.id);
-    expect(buildingOutput(s, arena).honor).toBeCloseTo(ARENA_HONOR * 2, 6); // ×2 bare-handed, no Strength bonus at 0
+    expect(buildingOutput(s, arena).honor).toBeCloseTo(ARENA_HONOR * 1.5, 6); // ×1.5 bare-handed, no Strength bonus at 0
     w.base.str = 10;
-    expect(buildingOutput(s, arena).honor).toBeCloseTo(ARENA_HONOR * 2 * 1.3, 6);
+    expect(buildingOutput(s, arena).honor).toBeCloseTo(ARENA_HONOR * 1.5 * 1.3, 6);
   });
 });
 
@@ -138,6 +138,13 @@ describe('honor and dark energy', () => {
     const v = makeTestUnit(s, 'valen', at(9, 9), { level: 3 });
     killUnit(s, v, k);
     expect(s.factions.ashen.resources.dark).toBe(3 * KILL_REWARD.ashen!.dark!);
+    // Soul Harvest (the undead's own research): half as much again.
+    s.factions.ashen.techs.push('soulharvest');
+    s.factions.ashen.resources.dark = 0;
+    const w = makeTestUnit(s, 'valen', at(9, 8), { level: 2 });
+    killUnit(s, w, k);
+    expect(s.factions.ashen.resources.dark).toBe(2 * KILL_REWARD.ashen!.dark! * 1.5);
+    expect(KILL_REWARD.ashen!.dark).toBe(3);
   });
 
   it('the undead are immune to poison', () => {

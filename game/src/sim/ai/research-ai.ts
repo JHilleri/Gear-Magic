@@ -13,7 +13,14 @@ export function researchOrder(ctx: Ctx): TechId[] {
   const { s, f } = ctx;
   const has = (t: TechId) => hasTech(s, f, t);
   const order: TechId[] = [];
-  const push = (...ts: TechId[]) => { for (const t of ts) if (!order.includes(t)) order.push(t); };
+  // A wanted tech brings what it stands on: its unknown prerequisites go in first.
+  const push = (...ts: TechId[]) => {
+    for (const t of ts) {
+      if (order.includes(t)) continue;
+      for (const r of TECHS[t].requires) if (!has(r)) push(r);
+      if (!order.includes(t)) order.push(t);
+    }
+  };
 
   // Research is the engine of everything else: libraries first (Writing quadruples research),
   // then iron for weapons and tools. (Mining first was tried: it delays Writing by ~35 rounds.)
@@ -31,22 +38,23 @@ export function researchOrder(ctx: Ctx): TechId[] {
 
   // Magic is a pillar of every house: once a library stands and iron is on its way, the road to
   // the first mage tower comes next, so the tower and its first spell arrive in mid game. Cheap
-  // foundations (≤ 30 points) the house's own list ranks before Crystal Lore come first
-  // (Thorn's Tanning: leather for its spearmen and archers).
+  // foundations (≤ 50 points, and Ironworking) the house's own list ranks before Crystal Lore come first
+  // (Thorn's Tanning: leather for its spearmen and archers; Ironworking: blades instead of clubs).
   if (libraries > 0 && has('mining')) {
     const road = ctx.def.researchPriority.indexOf('crystallore');
-    for (const t of ctx.def.researchPriority.slice(0, Math.max(0, road))) if (TECHS[t].cost <= 30) push(t);
+    for (const t of ctx.def.researchPriority.slice(0, Math.max(0, road))) if (TECHS[t].cost <= 50 || t === 'ironworking') push(t);
     push('crystallore', 'arcana');
   }
 
-  // With Arcana the tower is on its way: Healing Light (the cheapest spell worth its mana) is
-  // learned while it rises, then the house's signature spell (the first other than Healing
-  // Light and Farsight on its own list). The rest of the spellbook follows that list (Valen:
-  // support, Thorn: fire and storm, Ashen: fire and summoning).
+  // With Arcana the tower is on its way: the house's school comes first, in the order of its own
+  // list (each spell stands behind a school now, so the order matters): Healing Light and the
+  // house's signature spell (the first other than Healing Light and Farsight). Valen mends, then
+  // blesses; Thorn and Ashen throw fire first and learn to mend after. The rest of the spellbook
+  // follows the list.
   if (has('arcana')) {
-    push('spell_heal');
     const own = ctx.def.researchPriority.find((t) => TECHS[t].unlocksSpell && t !== 'spell_heal' && t !== 'spell_farsight');
-    if (own) push(own);
+    const first = own ? [own, 'spell_heal' as TechId].sort((a, b) => ctx.def.researchPriority.indexOf(a) - ctx.def.researchPriority.indexOf(b)) : ['spell_heal' as TechId];
+    push(...first);
   }
 
   for (const t of ctx.def.researchPriority) push(t);

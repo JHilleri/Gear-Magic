@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Appearance, Gender, Unit } from '../core/types';
 import { appearanceError } from '../data/appearance';
-import { ITEMS } from '../data/items';
+import { ITEMS, itemLook } from '../data/items';
 import { assetBase, emptyManifest, parseUnitMeta } from './assets';
 import { bodyPaintKey, dressHead, hairPieceKeys, headModelKey, patchBodyShader } from './appearance';
 import type { AssetLibrary, AssetManifest, SkinnedAsset } from './types';
@@ -128,7 +128,7 @@ export function createCharacter(assets: AssetLibrary, spec: CharacterSpec): Char
   if (!look) throw new Error('A character appearance is required');
   const invalid = appearanceError(spec.gender, look);
   if (invalid) throw new Error(invalid);
-  const bodyItem = spec.equipment.body;
+  const bodyItem = spec.equipment.body ? itemLook(spec.equipment.body) : null;
   const body = (bodyItem && ITEMS[bodyItem]?.body) || 'commoner';
   const unifiedKey = availableUnifiedBody(assets, spec.gender);
   const keys = unifiedKey ? [unifiedKey] : unitBodyKeys('human', body, bodyItem, spec.gender);
@@ -194,7 +194,7 @@ export function createCharacter(assets: AssetLibrary, spec: CharacterSpec): Char
     const socket = characterSocket(model, socketName);
     if (!socket) { missing.push(`socket:${socketName}`); continue; }
     const generated = item === 'ring' || item === 'amulet';
-    const piece = generated ? createCharacterTrinket(item) : assets.model('items', item === 'shield' ? 'shield_human' : item);
+    const piece = generated ? createCharacterTrinket(item) : assets.model('items', itemLook(item) === 'shield' ? 'shield_human' : itemLook(item));
     if (!piece) { missing.push(`item:${item}`); continue; }
     if (generated) piece.traverse((node) => {
       const mesh = node as THREE.Mesh;

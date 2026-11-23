@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { SkillOptionDef, Unit, XpCategory } from '../../core/types';
 import { FACTIONS } from '../../data/factions';
-import { ACTIVES, LEVEL_OPTION_BY_ID, PASSIVES } from '../../data/skills';
+import { ACTIVES, LEVEL_OPTION_BY_ID, PASSIVES, unlockedBy } from '../../data/skills';
+import { hasPerk } from '../../sim/progression';
 import { augmentRank, augmentText, rankedName, type AugmentId } from '../../data/ranks';
 import { bodyVariant } from '../../sim/units';
 import { Btn } from '../common';
@@ -50,6 +51,18 @@ function optionDetail(o: SkillOptionDef, u: Unit): string {
     if (a && a.cooldown > 0) return `${text} Cooldown ${a.cooldown} turns.`;
   }
   return text;
+}
+
+/** The advanced perks taking `o` would open for `u` (none when it already holds this base perk). */
+export function opensFor(o: SkillOptionDef, u: Unit): SkillOptionDef[] {
+  if (hasPerk(u, o.id)) return [];
+  return unlockedBy(o.id).filter((x) => !x.requires!.some((r) => hasPerk(u, r)) && !hasPerk(u, x.id));
+}
+
+/** The base perk of `u` that put the advanced perk `o` on offer. */
+export function openedBy(o: SkillOptionDef, u: Unit): SkillOptionDef | undefined {
+  const id = o.requires?.find((r) => hasPerk(u, r));
+  return id ? LEVEL_OPTION_BY_ID[id] : undefined;
 }
 
 function pickUnit(s: NonNullable<ReturnType<typeof useUi>['store']['state']>, ui: ReturnType<typeof useUi>['store']['ui']): Unit | undefined {
@@ -103,7 +116,7 @@ export function LevelUpModal() {
   const catWeight = (cats: XpCategory[]) => (totalXp > 0 ? cats.reduce((a, c) => a + (mix?.[c] ?? 0), 0) / totalXp : 0);
 
   return (
-    <Modal size="lg" class="levelup-modal" title={`${u.name} reached level ${reaching}`} onClose={() => store.closeModal()}
+    <Modal size={options.length > 3 ? 'xl' : 'lg'} class="levelup-modal" title={`${u.name} reached level ${reaching}`} onClose={() => store.closeModal()}
       icon={<Portrait k={portraitKey(u, body)} unit={u} body={body} name={u.name} color={fd.color} class="lu-portrait" />}
       sub={<span>{unitRole(u)} · +4 max HP · choose one reward{u.pendingLevelUps > 1 ? ` (${u.pendingLevelUps} level-ups waiting)` : ''}</span>}
       footer={<Btn onClick={() => store.closeModal()} title="The choice waits by End Turn and on the unit panel; it will not reopen by itself">Decide later</Btn>}>
@@ -122,7 +135,7 @@ export function LevelUpModal() {
           ))}
         </div>
       </div>
-      <div class={cls('lu-options', !armed && 'is-arming')}>
+      <div class={cls('lu-options', !armed && 'is-arming')} style={options.length > 3 ? { gridTemplateColumns: `repeat(${options.length}, 1fr)` } : undefined}>
         {options.length === 0 && <div class="empty-note">No options were rolled for this level.</div>}
         {options.map((o, i) => (
           <button type="button" key={o.id} class={cls('lu-card', `kind-${o.kind}`, !my && 'is-disabled')} aria-disabled={!my || !armed} style={{ animationDelay: `${i * 90}ms` }}
@@ -134,10 +147,16 @@ export function LevelUpModal() {
               pressRef.current = null;
               void choose(o.id);
             } : undefined} {...tip(!my ? <span class="t-bad">Not your turn</span> : null)}>
-            <span class="lu-kind">{nextRank(o, u) > 1 ? `${KIND_LABEL[o.kind]} · upgrade` : KIND_LABEL[o.kind]}</span>
+            <span class="lu-kind">{nextRank(o, u) > 1 ? `${KIND_LABEL[o.kind]} · upgrade` : o.requires?.length ? `${KIND_LABEL[o.kind]} · advanced` : KIND_LABEL[o.kind]}</span>
             <span class="lu-icon"><Icon k={optionIcon(o)} size={76} /></span>
             <span class="lu-name">{optionName(o, u)}</span>
             <span class="lu-desc">{optionDetail(o, u)}</span>
+            {opensFor(o, u).length > 0 && (
+              <span class="lu-opens" {...tip('Base perk: once learned, these advanced perks can turn up on later level-ups')}>
+                <b>Opens</b> {opensFor(o, u).map((x) => x.name).join(', ')}
+              </span>
+            )}
+            {openedBy(o, u) && nextRank(o, u) === 1 && <span class="lu-opens t-dim">Opened by {openedBy(o, u)!.name}</span>}
             <span class="lu-cats">
               {o.categories.map((c) => <span key={c} class={cls('lu-cat', `xp-${c}`)}>{XP_NAMES[c]}</span>)}
               {catWeight(o.categories) > 0 && <span class="lu-why t-dim">{Math.round(catWeight(o.categories) * 100)}% of your XP</span>}

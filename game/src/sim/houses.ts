@@ -17,7 +17,7 @@ export const ALL_RESOURCES: readonly ResourceId[] = ['gold', 'honor', 'food', 'w
 /** Honor an orc unit earns its house for each fight it takes part in, won or lost. */
 export const FIGHT_HONOR = 2;
 /** Per level of the victim, what a kill earns the killer's house (honor for orcs, dark energy for the undead). */
-export const KILL_REWARD: Partial<Record<FactionId, ResourceCost>> = { thorn: { honor: 2 }, ashen: { dark: 2 } };
+export const KILL_REWARD: Partial<Record<FactionId, ResourceCost>> = { thorn: { honor: 2 }, ashen: { dark: 3 } };
 /** Share of the kill honor a monster is worth (a wild beast is no rival house). */
 export const MONSTER_HONOR_SHARE = 0.5;
 

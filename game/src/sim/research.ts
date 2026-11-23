@@ -1,9 +1,12 @@
 // Research & unlock queries. See DESIGN §6.
 import type { ActiveId, BuildingId, FactionId, GameEvent, GameState, ItemId, PresetId, TechId, Unit } from '../core/types';
-import { TECHS, TECH_LIST } from '../data/research';
+import { TECHS, TECH_LIST, techFor } from '../data/research';
 import { ITEMS } from '../data/items';
 import { BUILDINGS } from '../data/buildings';
+import { FACTIONS } from '../data/factions';
 import { PRESETS } from '../data/presets';
+import { LEVEL_OPTION_BY_ID } from '../data/skills';
+import { buildingName as houseBuildingName } from './houses';
 import { addLog } from './state';
 
 export function hasTech(state: GameState, faction: FactionId, tech: TechId): boolean {
@@ -11,12 +14,26 @@ export function hasTech(state: GameState, faction: FactionId, tech: TechId): boo
   return !!fs && fs.techs.includes(tech);
 }
 
-/** Techs not yet researched whose prerequisites are met. */
+/** The buildings `tech` needs that `faction` does not own finished at the level asked (empty: none missing). */
+export function missingTechNeeds(state: GameState, faction: FactionId, tech: TechId): { building: BuildingId; level?: number }[] {
+  const needs = TECHS[tech]?.needs;
+  if (!needs?.length) return [];
+  const own = Object.values(state.buildings).filter((b) => b.owner === faction && b.buildLeft === 0);
+  return needs.filter((n) => !own.some((b) => b.type === n.building && b.level >= (n.level ?? 1)));
+}
+
+/** "a level 2 Forge" */
+export function techNeedText(n: { building: BuildingId; level?: number }, faction?: FactionId | null): string {
+  const name = faction ? houseBuildingName(n.building, faction) : BUILDINGS[n.building].name;
+  return (n.level ?? 1) > 1 ? `a level ${n.level} ${name}` : `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
+}
+
+/** Techs not yet researched whose prerequisites (techs and buildings) are met. */
 export function availableTechs(state: GameState, faction: FactionId): TechId[] {
   const fs = state.factions[faction];
   if (!fs) return [];
   return TECH_LIST
-    .filter((t) => !fs.techs.includes(t.id) && t.requires.every((req) => fs.techs.includes(req)))
+    .filter((t) => techFor(faction, t.id) && !fs.techs.includes(t.id) && t.requires.every((req) => fs.techs.includes(req)) && missingTechNeeds(state, faction, t.id).length === 0)
     .map((t) => t.id);
 }
 
@@ -32,9 +49,12 @@ export function canResearch(state: GameState, faction: FactionId, tech: TechId):
   if (!fs.alive) return 'This faction has been eliminated.';
   const def = TECHS[tech];
   if (!def) return 'Unknown technology.';
+  if (!techFor(faction, tech)) return `${def.name} is not for your house.`;
   if (fs.techs.includes(tech)) return `${def.name} is already researched.`;
   const missing = def.requires.filter((req) => !fs.techs.includes(req));
   if (missing.length > 0) return `Requires ${missing.map((m) => TECHS[m].name).join(' and ')}.`;
+  const needs = missingTechNeeds(state, faction, tech);
+  if (needs.length > 0) return `Needs ${needs.map((n) => techNeedText(n, faction)).join(' and ')}.`;
   return null;
 }
 
@@ -119,7 +139,17 @@ export function buildingUnlocked(state: GameState, faction: FactionId, building:
 export function presetUnlocked(state: GameState, faction: FactionId, preset: PresetId): boolean {
   const def = PRESETS[preset];
   if (!def) return false;
-  return def.items.every((it) => itemUnlocked(state, faction, it));
+  return presetTechs(preset).every((t) => hasTech(state, faction, t));
+}
+
+/** Every tech a preset needs: its items' and its starting perks' (once each, items first). */
+export function presetTechs(preset: PresetId): TechId[] {
+  const def = PRESETS[preset];
+  const out: TechId[] = [];
+  const add = (t: TechId | null | undefined) => { if (t && !out.includes(t)) out.push(t); };
+  for (const it of def.items) add(ITEMS[it].unlock);
+  for (const p of def.perks ?? []) add(LEVEL_OPTION_BY_ID[p]?.tech);
+  return out;
 }
 
 /** Product of tech bonus multipliers for a resource (croprotation, guilds, scholarship). */
@@ -131,7 +161,15 @@ export function resourceMult(state: GameState, faction: FactionId, resource: str
     const b = TECHS[t]?.bonus;
     if (b && b.resource === resource && b.mult) m *= b.mult;
   }
+  if (resource === 'research') m *= FACTIONS[faction]?.researchMult ?? 1;
   return m;
+}
+
+/** Options a level-up offers a unit of `faction`: 3, plus the house's research (Mentorship: 4). The wilds get 3. */
+export function levelOptionCount(state: GameState, faction: FactionId): number {
+  let n = 3;
+  for (const t of state.factions[faction]?.techs ?? []) n += TECHS[t]?.bonus?.levelOptions ?? 0;
+  return n;
 }
 
 /** Tactics: 1.1, else 1. */

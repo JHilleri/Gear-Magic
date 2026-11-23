@@ -35,10 +35,18 @@ The human player picks a faction in the main menu (default Valen) and the number
 opponents (1–2; default 2). Each faction starts with: Leader (lv 2) + 2 Commoners (one
 with Builder's Tools), a Castle on the start hex, 1 Farm (not the undead, who never eat), 1 House, and resources
 `gold 60, food 30, wood 40, stone 25, iron 12, crystal 0, mana 0` — enough iron for a forge
-plus a first sword, or a couple of builders, before the first Iron Mine. Each house also starts
-knowing its signature tech (`startingTechs`): Valen Tanning (archers from turn 1), Thorn Polearms
-(spears and war axes), Ashen Crystal Lore (crystal mines). House bonuses apply to every
+and a couple of builders before the first Iron Mine. Each house also starts
+knowing its signature techs (`startingTechs`): Valen Archery and Tanning (archers from turn 1),
+Thorn Polearms (spears), Ashen Crystal Lore (crystal mines). The Thornwild also start with a
+warband (`startingUnits`: two Militia, club and wooden shield). House bonuses apply to every
 controller, player or AI.
+
+**The arc of a game** (what the houses are tuned for; AI-vs-AI games are the yardstick):
+the **Thornwild** rule the early game (a warband from turn 1, strong bodies that make clubs hurt,
+Regeneration) but research a quarter slower (`researchMult` 0.75) and fall behind once steel and
+magic arrive; the **Ashen Covenant** starts weak (half-strength dead) and peaks in mid game on
+numbers and on elites, each kill paying 3 dark energy per level of the victim (4.5 with Soul Harvest); **House Valen**
+is the late-game house: the best workers (Industrious), the most research, balanced arms.
 
 **House economies** (`FactionDef` coin / eats / upkeep / recruitCost / innatePassives / unitBase /
 poisonImmune; the rules in `sim/houses.ts`, `sim/elites.ts`):
@@ -57,7 +65,7 @@ poisonImmune; the rules in `sim/houses.ts`, `sim/elites.ts`):
   dropped for the undead): buildings, upgrades, items, recruits. `baseOutput(type, f)` does the same
   for yields: an orc castle makes 3 honor instead of 3 gold, orc houses make nothing, the orc Training
   Ground is an **Arena** making `ARENA_HONOR` 2 honor **only while a unit works it** (`workedOnly`;
-  ×2 bare-handed like any building, so 4 a turn; the unit gets its drill XP, not work XP); the undead castle makes `UNDEAD_CASTLE_MANA` 2 mana instead of its
+  ×1.5 bare-handed like any building, so 3 a turn; the unit gets its drill XP, not work XP); the undead castle makes `UNDEAD_CASTLE_MANA` 2 mana instead of its
   food, and the dead never farm (`houseForbids`).
 * **Honor** (orcs): every fight an orc unit takes part in, won or lost, gives `FIGHT_HONOR` 1; a kill
   gives 2 per level of the victim, a monster half that (`MONSTER_HONOR_SHARE`); plus the castle and
@@ -121,7 +129,7 @@ damage multipliers: valen ×1.1 ranged (`rangedMult`), thorn ×1.1 melee (`melee
 magic (`magicMult`) and 0.5 food upkeep.
 
 Effective stats (`effectiveStats` in `sim/units.ts`) = `unit.base` + equipment stats (not for
-monsters) + Iron Skin (+1 block per rank) + armor buffs (Bless, Fortify; no buff gives block), then the clamps (armor
+monsters) + Iron Skin (+1 block per rank) + armor buffs (Bless; no buff gives block) + Fortify while the unit has not moved, then the clamps (armor
 0–70, block ≥ 0, mov/maxHp/vis ≥ 1, str/dex/int ≥ 0). `statBreakdown(state, unit)` explains every stat for the unit
 sheet: a `base` and signed `contributions` (`source` label, `kind`: `item`, `mount`, `passive`,
 `buff`, `faction`, `tech`, `other`) whose sum is exactly the effective value. Both read one shared
@@ -141,21 +149,32 @@ orcs their +5 HP, and its recorded +Max HP and +Armor picks are brought to the c
 ### 4.3 Items (`data/items.ts`)
 | id | slot | effect | cost | unlock |
 |---|---|---|---|---|
-| `tools` Builder's Tools | main | can build/upgrade; ×2.5 output of the building it works (×2 bare-handed); melee 4×2 | 5 wood 2 iron | start |
-| `sword` Iron Sword | main | melee 7×3 blade | 4 wood 6 iron | start |
+| `tools` Builder's Tools | main | can build/upgrade; ×2 output of the building it works (×1.5 bare-handed), ×1.25 more with Industrious; melee 4×2 | 5 wood 2 iron | start |
+| `club` Wooden Club | main | melee 5×2 (tier 0: wood) | 6 wood | start |
+| `sword` Iron Sword | main | melee 7×3 blade | 4 wood 6 iron | Ironworking |
+| `steelsword` Steel Sword | main | melee 9×3 (tier 2) | 4 wood 10 iron 2 stone | Steelworking |
+| `runesword` Enchanted Sword | main | melee 11×3, +1 int, +1 mana/turn (tier 3) | 10 iron 8 crystal 6 gold | Enchanting |
 | `spear` Spear | main | melee 6×3 pierce, *firststrike*, +50% vs mounted | 6 wood 4 iron | Polearms |
-| `axe` War Axe | main | melee 10×2 | 4 wood 7 iron | Polearms |
-| `bow` Longbow | main (2H) | ranged 6×3 range 2; melee 2×1 | 8 wood 1 iron | start |
+| `axe` War Axe | main | melee 10×2 | 4 wood 7 iron | Ironworking |
+| `bow` Longbow | main (2H) | ranged 6×3 range 2; melee 2×1 | 8 wood 1 iron | Archery |
 | `staff` Magic Staff | main (2H) | magic ranged 8×2 range 2 (70% hit), +2 int | 4 wood 4 crystal | Arcana |
 | `wand` Wand | main | magic ranged 5×3 range 2, +1 int, +1 mana/turn | 2 wood 3 crystal 1 iron | Wandcraft |
-| `shield` Shield | off | +2 block, +5% armor, +5 terrain defense | 6 wood 3 iron | Shieldcraft |
+| `woodshield` Wooden Shield | off | +1 block, +5 terrain defense (tier 0) | 6 wood | start |
+| `shield` Iron Shield | off | +2 block, +5% armor, +5 terrain defense | 6 wood 3 iron | Shieldcraft |
 | `tunic` Padded Tunic | body | +1 block, +5% armor | 4 food 2 gold (cloth) | start |
 | `leather` Leather Armor | body | +2 block, +10% armor | 6 food 4 wood | Tanning |
+| `mail` Chain Mail | body | +3 block, +15% armor | 6 iron 2 food | Mailsmithing |
 | `plate` Plate Armor | body | +3 block, +25% armor, −1 mov | 10 iron 2 stone | Plate Smithing |
 | `robe` Mage Robe | body | +5% armor, +2 int, +1 mana/turn | 3 crystal 4 gold | Arcana |
 | `amulet` Amulet of Vigor | trinket | +10 maxHp, regen +3 | 3 crystal 6 gold | Jewelcraft |
 | `ring` Ring of Focus | trinket | +2 int, +15% magic dmg | 4 crystal 4 gold | Jewelcraft |
 | `horse` Warhorse (race: wolf for orc, nightmare for undead — same item, different model) | mount | +3 mov, +25% melee when attacking from flat terrain (*charge*), −10 defense in forest/hills/swamp | 10 food 6 gold 2 iron | Horsemanship |
+
+**Tiers** (`ItemDef.tier`: 0 wood, 1 iron, 2 steel, 3 enchanted): a house without iron fights with
+clubs and wooden shields from turn 1; iron, steel and the enchanted blade each stand behind a
+technology studied in a building (§6). New items borrow a model in the 3D view (`ItemDef.look`:
+steel and enchanted swords the sword's, the latter with a glow; wooden shield the shield's; chain
+mail the leather armor's); the club has its own.
 
 Items are crafted at a **Forge** into the faction **stockpile** (instant, costs
 resources; a forge can craft `forgeLevel + 1` items per turn). A unit standing on an
@@ -268,10 +287,37 @@ likewise ×0.4 for a unit whose main weapon shoots or casts. Option categories (
 | Inspiring | leader, civic |
 | Combat Reflexes | melee, ranged, leader |
 | Rally | leader |
-| Fortify | melee, building |
+| Fortify | melee, building, leader |
 | Blink | magic, explore |
 | Masonry | building, explore |
 | Devotion | magic, building |
+
+**Perk tree** (`SkillOptionDef.requires`, `prerequisiteMet` in `sim/progression.ts`). Stats and the
+*base perks* are always on the table; an *advanced perk* is only offered to a unit that already holds
+one of the perks it requires (a passive or active it has, an efficiency it raised). A perk the unit
+already holds keeps ranking up whatever else it has; monsters skip the tree.
+
+| base perk (opens the branch) | advanced perks it opens |
+|---|---|
+| Weapon Mastery (`eff_attack`) | Power Strike, Whirlwind, Venom Blades, Berserker, Life Drinker, Combat Reflexes |
+| Keen Eye (`eff_ranged`) | Volley, Marksman, Skirmisher, Combat Reflexes |
+| Fire Magic (magic attacks +15% a rank) | Firebolt |
+| White Magic (cures itself and adjacent allies of poison every turn) | Mend, Healing Aura (adjacent allies +2 HP/turn a rank), Devotion |
+| Arcane Focus (`eff_magic`) · Mana Spring | Blink, Mana Channeler (Arcane Focus also Erudite, Scholar) |
+| Regeneration (every orc is born with it) | Second Wind (self-heal 8 HP + cure poison, cd 3) |
+| Leadership (every leader starts with it) | Rally, Inspiring, Combat Reflexes, Merchant, Scholar |
+| Industrious (every human is born with it; ×1.25 work and build speed a rank) | Master Builder, Green Thumb, Deep Delver, Woodsman, Erudite, Merchant, Harvester, Prospector, Scholar, Masonry |
+| Pathfinder | Skirmisher |
+| Iron Skin · Fortify · Arcane Focus… | (no branch of their own) |
+
+So races lean without forbidding: an orc can learn Industrious and become a master farmer, it just
+spends a level on the base perk a human is born with. Trained presets (`PresetDef.perks`) start at
+**level 2** with their trade's base perk already in the level history: swordsman, spearman, knight
+Weapon Mastery; archer Keen Eye; apprentice, battle mage Fire Magic; **white mage** (wand + robe, at
+the castle and mage tower) White Magic. Leaders start with Leadership (`LEADER_PERKS`).
+
+Saves carry `rules` (`RULES_REVISION` 2); an older one gets `migratePerkTree` once: the Fortify skill
+becomes the passive (rank kept), and human units gain Industrious.
 
 The AI
 chooses automatically (scores options by its unit role; a unit's first combat active beats a
@@ -301,14 +347,17 @@ portrait (both open the window), and the window only opens by itself again for a
   `scholar` (+1 research/turn), `marksman` (ranged hit chance min 60%), `berserker` (+25%
   melee dmg when below 50% hp), `vampiric` (heal 30% of melee damage dealt), `inspiring`
   (+3 XP to adjacent allies per turn, in the category each ally earns most), `reflexes` (Combat
-  Reflexes: retaliate twice per turn instead of once).
+  Reflexes: retaliate twice per turn instead of once), `fortify` (+10% armor on any turn the unit
+  has not moved: `unit.moved`; it may still attack), `industrious`, `firemagic`, `whitemagic`,
+  `healaura` (see the perk tree, §4.7).
 * **Active** (cooldown in turns; used from the unit panel; costs the unit's action — no attack
-  after it, though Fortify and Mend leave movement — except `powerstrike` and `rally`, which are
+  after it, though Second Wind and Mend leave movement — except `powerstrike` and `rally`, which are
   free so they can open an attack or a march):
   `powerstrike` (next melee ×1.15 dmg, cd 3), `volley` (ranged attack on all enemies in
   radius 1 of target at 60% dmg, cd 4), `heal` (adjacent ally or self +15 hp, cd 2), `firebolt`
   (18 dmg ignoring block and armor, range 3, cd 3), `rally` (allies in radius 2 that have not attacked get +2 mp this turn, cd 4),
-  `fortify` (+7.5% armor until next turn, no block, cd 3), `blink` (teleport up to 3 hexes, cd 4),
+  `whirlwind` (melee attack on every adjacent enemy at 60% dmg, no retaliation, cd 3), `recover`
+  (Second Wind: self +8 hp and cure poison, cd 3), `blink` (teleport up to 3 hexes, cd 4),
   **building unlocks**: `masonry` (can build Watchtower), `devotion` (can build Shrine)
   — these are permanent once learned (cd 0, not an action).
 
@@ -336,7 +385,13 @@ each further rank adds (Regeneration, Iron Skin, Inspiring, Power Strike and the
 | Mend | +5 HP | 20 | 25 |
 | Firebolt | +6 damage | 24 | 30 |
 | Rally | +1 movement | +3 | +4 |
-| Fortify | +7.5% armor (no block: that stays Iron Skin's and the shield's) | 15% | 22.5% |
+| Fortify | +10% armor while holding ground (no block: that stays Iron Skin's and the shield's) | 20% | 30% |
+| Whirlwind | +10% of melee damage per enemy (at most 100%) | 70% | 80% |
+| Second Wind | +4 HP | 12 | 16 |
+| Industrious | +25% work output and build speed | ×1.5 | ×1.75 |
+| Fire Magic | +15% magic attack damage | +30% | +45% |
+| White Magic | from rank 2, also heals the units it cures 3 HP a rank | 3 | 6 |
+| Healing Aura | +2 HP/turn to adjacent allies | 4 | 6 |
 | Blink | +1 hex range | 4 | 5 |
 
 `augmentText(id, rank)` states an augment at any rank and is the one source of the texts: the rank-1
@@ -347,12 +402,14 @@ through `migrateAugmentRanks` (a repeated entry becomes a rank; stray ranks are 
 
 ### 4.9 Presets (`data/presets.ts`)
 Recruit a Commoner pre-equipped; cost = commoner cost + item costs; requires item
-unlocks and the listed building.
+unlocks, the technology of its starting perk (`presetTechs`: a White Mage needs Rites of Light,
+an Apprentice Pyromancy) and the listed building.
 
 | preset | items | where |
 |---|---|---|
 | Commoner | — | House, Castle, Training Ground (an armory: arm it from the stockpile) |
 | Builder | tools | House, Castle |
+| Militia | club, wooden shield (no research) | Training Ground, Castle |
 | Swordsman | sword, tunic | Training Ground, Castle |
 | Spearman | spear, leather | Training Ground, Castle |
 | Archer | bow, leather | Training Ground, Castle |
@@ -425,7 +482,7 @@ Built by a unit with `tools` standing on a valid hex inside or adjacent to own t
 Starting a construction pays `buildingCost(state, faction, type)`: the table cost below, +25%
 (`BUILDING_COST_STEP`) for every building of that type the house already owns, sites included, each
 resource rounded up, for every type that produces something (the castle, forge, training ground and
-wall keep their table cost). Buildings are an investment, and working the ones you have (×2, ×2.5
+wall keep their table cost). Buildings are an investment, and working the ones you have (×1.5, ×2
 with tools) is often the better deal than spreading another farm.
 Starting a construction pays the resource cost; the building then has `buildPoints`;
 each **end of turn** a tools-equipped unit standing on it that did not attack contributes
@@ -437,7 +494,7 @@ Production per level is `base × (1 + 0.5 × (level − 1))`. **Working a buildi
 any own unit (not a monster or summon) standing on an own functional building with some output
 (castle, house, farm, lumber camp, quarry, mines, library, mage tower, watchtower, shrine — an
 upgrade in progress keeps working at the current level) is its worker and multiplies the output
-by `WORKER_MULT 2.5` with Builder's Tools, `BARE_WORKER_MULT 2` bare-handed (any other weapon
+by `WORKER_MULT 2` with Builder's Tools, `BARE_WORKER_MULT 1.5` bare-handed, × `industriousMult` 1.25 per rank of Industrious (humans: rank 1 from birth, so ×2.5 / ×1.875) (any other weapon
 too), times its `building` and resource efficiencies (each efficiency pick is +25% of the whole
 output). A worker earns 5 XP (`WORK_XP`) per turn it did not act (a unit recruited or summoned that turn has
 not worked yet): on the castle `leader` for the leader and `civic` for anyone else (fresh recruits
@@ -477,17 +534,40 @@ Research points accumulate into the current project (one at a time; leftover car
 The castle's 3 points a turn put the first tier-0 tech about 9 turns into the game; Libraries
 (Writing) then double that pace. Each house starts with its signature tier-0 tech already known
 (§2), so its identity shows from turn 1.
-~22 techs in 3 branches with prerequisites:
+35 techs in each house's tree (36 defined), in 3 branches with prerequisites. A tech can belong
+to some houses only (`TechDef.only` / `except`, `techFor`, `techsOf`): the undead, who never eat,
+have **Soul Harvest** (+50% dark energy from kills, 60) where the living have Crop Rotation, same
+place and price; a save's undead Crop Rotation becomes Soul Harvest on load. A tech may also **need a building** (`TechDef.needs`,
+`missingTechNeeds`): the house must own one, finished, at the level asked, to research it; a tech
+it cannot study yet is not "available" (it never blocks the end of turn), and what is learned is
+kept if the building is lost. The early game is fought with wood: iron arrives around round 15–25.
 
-* **Civic**: Mining (30), Writing (30), Crop Rotation (+25% food, 60), Masonry (wall, 60),
-  Architecture (lv 2 buildings, 90), Guilds (+20% gold, 90), Scholarship (+25% research,
-  110), Grand Architecture (lv 3, 160).
-* **Military**: Tanning (leather, 30), Polearms (spear/axe, 50), Shieldcraft (60), Plate
-  Smithing (110), Horsemanship (100), Tactics (+10% damage all units, 140).
+* **Civic**: Mining (30), Writing (30), Crop Rotation (+25% food, 60), Forestry (+25% wood, 50),
+  Masonry (wall, 60), Metallurgy (+25% iron, 90; needs an Iron Mine), Architecture (lv 2
+  buildings, 90), Guilds (+20% gold, 90), Scholarship (+25% research, 110), **Mentorship** (130; Scholarship:
+  every level-up of the house's units offers a fourth option, `levelOptionCount`), Grand
+  Architecture (lv 3, 160).
+* **Military**: Tanning (leather, 30), Archery (longbow, 40), Polearms (spear, 50),
+  **Ironworking** (sword, axe, 60; Mining; needs a **Forge**), Shieldcraft (iron shield, 60),
+  Mailsmithing (chain mail, 80), Horsemanship (100), **Steelworking** (steel sword, 120;
+  Ironworking + Architecture; needs a **level 2 Forge**), Plate Smithing (130; Steelworking +
+  Mailsmithing), **Enchanting** (enchanted sword, 160; Steelworking + Arcana; needs a level 2
+  Forge **and a Mage Tower**), Tactics (+10% damage all units, 140).
 * **Arcane**: Crystal Lore (crystal mine, 50), Arcana (mage tower, staff, robe, 80),
-  Wandcraft (60), Jewelcraft (amulet/ring, 80), and spells: Healing Light (70),
-  Blessing (90), Fireball (110), Haste (90), Farsight (60), Summon Elemental (150),
-  Storm of Ruin (180).
+  Wandcraft (60), Jewelcraft (amulet/ring, 80), the two schools, each needing a **Mage Tower**:
+  **Pyromancy** (70; Fire Magic perk, then Fireball 110 and Storm of Ruin 180) and **Rites of
+  Light** (70; White Magic perk, then Healing Light 70 and Blessing 90); Haste (90), Farsight
+  (60), Summon Elemental (150).
+
+**Perks taught by technology** (`SkillOptionDef.tech`, `techMet`): a level-up never offers a perk
+whose school the house has not researched (a perk already held keeps ranking up; beasts follow
+none). Fire Magic: Pyromancy. White Magic: Rites of Light. Volley, Marksman: Archery. Deep
+Delver, Prospector: Mining. Erudite, Scholar: Writing. Merchant: Guilds. Masonry: Masonry.
+Blink, Mana Channeler: Arcana. A house that never eats (the undead) is never offered the food
+perks, Green Thumb and Harvester (`foodPerkUseful`): they would only waste an option.
+
+Saves from before this tree (`rules` < 3, `migrateTechTree`) are given Archery and Ironworking,
+plus the schools and steel behind what they already knew, so nothing they could make is lost.
 
 ## 7. Global spells (`data/spells.ts`)
 
@@ -562,12 +642,17 @@ its vision). Layers:
   ~4 buildings (min 1, max 3); an idle builder does not take a mage tower's hex while a mage
   could channel there.
 * **Research**: Writing first (no library yet), Polearms against riders, Mining, Masonry when
-  besieged; then, once a library stands, the magic road — the cheap (≤ 30) techs the house's own
-  list ranks before Crystal Lore (Thorn: Tanning), Crystal Lore, Arcana — and with Arcana,
-  Healing Light followed by the house's signature spell (the first on its list other than
-  Healing Light and Farsight: Valen Blessing, Thorn and Ashen Fireball). Everything else follows
+  besieged; then, once a library stands, the magic road — the cheap (≤ 50) techs and Ironworking
+  that the house's own list ranks before Crystal Lore (Thorn: Tanning, Archery), Crystal Lore,
+  Arcana — and with Arcana,
+  Healing Light and the house's signature spell (the first on its list other than Healing Light
+  and Farsight), in the order of its own list: Valen mends then blesses, Thorn and Ashen learn
+  Fireball first and Healing Light after. Everything else follows
   the house's priority list (the Ashen Covenant's then runs Wandcraft, Jewelcraft and Summon
-  Elemental before Tanning and Polearms).
+  Elemental before Tanning and Polearms). A wanted tech pulls in its unknown prerequisites first;
+  one that waits on a building is skipped until it stands, and a building one more level short of
+  a reachable tech's need (the Forge for Steelworking) is upgraded first. Fighters trade up by
+  tier (club → iron → steel → enchanted), never down; without Archery the levy is not given bows.
 * **Recruitment**: keeps army size ≈ `3 + round/3` (capped by food income; living summons
   do not count), presets chosen by flavor and available tech; crafts items when stockpile is
   short. Each mage tower, standing or rising (up to two), wants a mage: until each has one the

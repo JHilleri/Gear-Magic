@@ -152,6 +152,11 @@ itm = {
     "plate": "a polished steel plate breastplate with pauldrons", "robe": "a royal blue mage robe with gold runes",
     "amulet": "a golden amulet with a glowing red gem on a chain", "ring": "a silver ring with a glowing blue gem",
     "horse": "a saddled warhorse head with a blue caparison",
+    "club": "a rough knotted hardwood club with a leather-wrapped grip",
+    "woodshield": "a round wooden plank shield with a rawhide rim and a small iron boss",
+    "mail": "a riveted iron chain mail shirt",
+    "steelsword": "a gleaming polished steel longsword with a dark steel crossguard and a blue leather grip",
+    "runesword": "an enchanted longsword whose blade is engraved with glowing blue runes, wreathed in faint blue light",
 }
 for k, v in itm.items():
     icons.append(icon("icons_items", k, v, "charcoal"))
@@ -179,6 +184,13 @@ skills = {
     "eff_farming": "a sprouting seedling in rich soil", "eff_building": "a hammer and a blueprint scroll", "eff_mining": "a glowing pickaxe",
     "eff_gathering": "an axe in a tree trunk with leaves", "eff_mana": "a blue mana potion bottle", "eff_research": "a glowing magnifying glass over a scroll",
     "eff_trade": "a balance scale with coins",
+    # perk tree (DESIGN 4.7)
+    "industrious": "a sturdy leather work glove gripping a wooden mallet, with a golden gear behind it",
+    "firemagic": "an open hand holding a swirling orange flame with glowing ember runes",
+    "whitemagic": "a radiant white and gold sun sigil with a small white dove feather",
+    "healaura": "a glowing green and gold ring of light with small floating healing leaves around a soft heart",
+    "whirlwind": "a spinning sword leaving a circular silver slash trail",
+    "recover": "a red heart being mended, wrapped in a white bandage with a rising green spark",
 }
 for k, v in skills.items():
     icons.append(icon("icons_skills", k, v, "deep purple"))
@@ -189,6 +201,17 @@ techs = {
     "polearms": "a spear and a halberd crossed", "shieldcraft": "a shield being hammered on an anvil", "platesmithing": "a steel helmet on an anvil",
     "horsemanship": "a saddle and horseshoe", "tactics": "a war map with chess pieces", "crystallore": "a crystal under a magnifying lens",
     "arcana": "a glowing arcane tome with floating runes", "wandcraft": "a wand being carved with sparks", "jewelcraft": "a jeweler's loupe and gems",
+    "mentorship": "a glowing golden scroll tied with a red ribbon resting on two stacked leather books beside a lit candle",
+    "soulharvest": "a grim scythe with a wisp of violet ghostly soul energy swirling around its blade",
+    "forestry": "a felling axe sunk in a tree stump beside a green sapling",
+    "metallurgy": "a crucible pouring glowing molten iron into an ingot mold",
+    "archery": "a longbow and a quiver of arrows beside a straw archery target",
+    "ironworking": "a glowing red-hot iron sword blade held by tongs on an anvil",
+    "mailsmithing": "pliers linking iron rings into a sheet of chain mail",
+    "steelworking": "a bright steel ingot glowing white in a blazing forge with bellows",
+    "enchanting": "a steel sword hovering above a rune circle, struck by a beam of blue arcane light",
+    "pyromancy": "an open spellbook with a pillar of orange flame rising from its pages",
+    "rites": "a golden chalice radiating white holy light, with a lit candle beside it",
 }
 for k, v in techs.items():
     icons.append(icon("icons_techs", k, v, "dark teal"))

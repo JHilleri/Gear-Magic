@@ -207,6 +207,36 @@ describe('AI decisions', () => {
     }
   });
 
+  it('trades wood for iron: a club-armed fighter takes the better weapon, never the other way', () => {
+    const s = aiState();
+    s.factions.thorn.researching = 'writing';
+    s.factions.thorn.resources.iron = 0;
+    s.factions.thorn.stockpile = { axe: 1 };
+    makeTestBuilding(s, 'castle', 'thorn', at(3, 3));
+    const forge = makeTestBuilding(s, 'forge', 'thorn', at(6, 6));
+    makeTestUnit(s, 'thorn', at(3, 3), { isLeader: true, items: ['sword'] });
+    const clubman = makeTestUnit(s, 'thorn', forge.pos, { items: ['club'] });
+    playTurn(s);
+    expect(s.units[String(clubman.id)].equipment.main).toBe('axe');
+    expect(s.factions.thorn.stockpile.club).toBe(1);
+    // The club now in stock tempts nobody who holds iron.
+    playTurn(s);
+    expect(s.units[String(clubman.id)].equipment.main).toBe('axe');
+  });
+
+  it('without Archery or Ironworking the levy is armed with clubs', () => {
+    const s = aiState();
+    s.factions.thorn.techs = [];
+    s.factions.thorn.researching = 'writing';
+    s.factions.thorn.stockpile = { club: 1, sword: 1, bow: 1 };
+    makeTestBuilding(s, 'castle', 'thorn', at(3, 3));
+    const forge = makeTestBuilding(s, 'forge', 'thorn', at(6, 6));
+    makeTestUnit(s, 'thorn', at(3, 3), { isLeader: true, items: ['sword'] });
+    const levy = makeTestUnit(s, 'thorn', forge.pos);
+    playTurn(s);
+    expect(s.units[String(levy.id)].equipment.main).toBe('club');
+  });
+
   it('casts Healing Light on wounded allies', () => {
     const s = aiState();
     const fs = s.factions.thorn;
@@ -328,20 +358,20 @@ describe('AI decisions', () => {
     expect(Object.values(s.units).some((u) => u.faction === 'thorn' && u.monster === 'elemental')).toBe(true);
   });
 
-  it('learns Healing Light, then the house\'s signature spell, as soon as Arcana is known', () => {
-    for (const [f, signature] of [['thorn', 'spell_fireball'], ['ashen', 'spell_fireball'], ['valen', 'spell_bless']] as const) {
+  it('learns its school\'s spells as soon as Arcana is known: Valen mends then blesses, Thorn and Ashen throw fire first', () => {
+    for (const [f, one, two] of [['thorn', 'spell_fireball', 'spell_heal'], ['ashen', 'spell_fireball', 'spell_heal'], ['valen', 'spell_heal', 'spell_bless']] as const) {
       const s = makeTestState(14, 12);
       s.turnOrder = ['valen', 'thorn', 'ashen'];
       s.factions.ashen = { ...s.factions.thorn, id: 'ashen', stats: { ...s.factions.thorn.stats } };
       s.factions.valen.isHuman = false;
       s.currentTurn = s.turnOrder.indexOf(f);
       const fs = s.factions[f];
-      fs.techs = ['writing', 'mining', 'tanning', 'polearms', 'crystallore', 'arcana'];
+      fs.techs = ['writing', 'mining', 'ironworking', 'archery', 'tanning', 'polearms', 'crystallore', 'arcana', 'rites', 'pyromancy'];
       makeTestBuilding(s, 'library', f, at(4, 4));
       makeTestUnit(s, f, at(2, 2), { isLeader: true });
-      expect(aiNextAction(s, createAiMemory(s, f))).toEqual({ type: 'research', faction: f, tech: 'spell_heal' });
-      fs.techs.push('spell_heal');
-      expect(aiNextAction(s, createAiMemory(s, f))).toEqual({ type: 'research', faction: f, tech: signature });
+      expect(aiNextAction(s, createAiMemory(s, f))).toEqual({ type: 'research', faction: f, tech: one });
+      fs.techs.push(one);
+      expect(aiNextAction(s, createAiMemory(s, f))).toEqual({ type: 'research', faction: f, tech: two });
     }
   });
 
@@ -352,8 +382,13 @@ describe('AI decisions', () => {
     makeTestBuilding(s, 'library', 'thorn', at(4, 4));
     makeTestUnit(s, 'thorn', at(2, 2), { isLeader: true });
     expect(aiNextAction(s, createAiMemory(s, 'thorn'))).toEqual({ type: 'research', faction: 'thorn', tech: 'tanning' });
+    // (Ironworking, wanted before it, waits for a Forge: a tech that cannot be studied yet is skipped.)
     fs.techs.push('tanning');
+    expect(aiNextAction(s, createAiMemory(s, 'thorn'))).toEqual({ type: 'research', faction: 'thorn', tech: 'archery' });
+    fs.techs.push('archery');
     expect(aiNextAction(s, createAiMemory(s, 'thorn'))).toEqual({ type: 'research', faction: 'thorn', tech: 'crystallore' });
+    makeTestBuilding(s, 'forge', 'thorn', at(6, 6));
+    expect(aiNextAction(s, createAiMemory(s, 'thorn'))).toEqual({ type: 'research', faction: 'thorn', tech: 'ironworking' });
   });
 
   it('a mage holds its tower to channel instead of chasing a raider across the fields', () => {
@@ -378,7 +413,7 @@ describe('AI decisions', () => {
   it('holds back the first tower\'s crystal while Arcana is being researched', () => {
     const s = aiState();
     const fs = s.factions.thorn;
-    fs.techs = ['polearms', 'tanning', 'writing', 'mining', 'crystallore', 'wandcraft', 'jewelcraft'];
+    fs.techs = ['polearms', 'tanning', 'archery', 'ironworking', 'writing', 'mining', 'crystallore', 'wandcraft', 'jewelcraft'];
     fs.researching = 'arcana';
     fs.researchProgress = 10;
     fs.resources = res({ gold: 200, honor: 200, food: 100, wood: 100, stone: 100, iron: 40, crystal: 9, mana: 0 });
@@ -866,14 +901,16 @@ describe('AI regressions from playtests (seeded)', () => {
     let interAi = 0, onHuman = 0, spells = 0, towerHouses = 0, houses = 0, aiHouses = 0, aiTowers35 = 0;
     const kinds: Record<string, number> = {};
     for (const seed of [7, 11, 23]) {
-      const r = playSeeded(ai(seed), 60, true);
+      // (70 rounds: fire magic sits two techs deeper than it did, so war spells start later.)
+      const r = playSeeded(ai(seed), 70, true);
       const at45 = atRound(r, 45);
       for (const f of Object.keys(at45.perFaction)) {
         houses++;
         if (at45.perFaction[f].towers > 0) towerHouses++;
         expect(longestRun(r, f, (p) => p.manaFull), `seed ${seed} ${f} mana at cap`).toBeLessThanOrEqual(6);
       }
-      const at35 = atRound(r, 35);
+      // (The schools of magic now stand behind iron and a tower-bound tech: mid game starts ~10 rounds later.)
+      const at35 = atRound(r, 45);
       for (const f of ['thorn', 'ashen']) {
         if (!at35.perFaction[f]) continue;
         aiHouses++;
@@ -885,7 +922,7 @@ describe('AI regressions from playtests (seeded)', () => {
       interAi += (r.attacks[`${ais[0]}>${ais[1]}`] ?? 0) + (r.attacks[`${ais[1]}>${ais[0]}`] ?? 0);
       onHuman += ais.reduce((a, f) => a + (r.attacks[`${f}>${r.human}`] ?? 0), 0);
     }
-    out(`regressions: towers ${towerHouses}/${houses} houses by r45 (AI houses by r35 ${aiTowers35}/${aiHouses}), ${spells} spells `
+    out(`regressions: towers ${towerHouses}/${houses} houses by r45 (AI houses by r45 ${aiTowers35}/${aiHouses}), ${spells} spells `
       + `(AI houses ${JSON.stringify(kinds)}), AI-vs-AI ${interAi} vs on the player ${onHuman} attacks`);
     expect(towerHouses).toBeGreaterThanOrEqual(Math.ceil(houses * 0.6));
     expect(spells).toBeGreaterThanOrEqual(15);

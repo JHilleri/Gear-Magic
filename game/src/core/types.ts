@@ -20,7 +20,8 @@ export type BuildingId =
   | 'mine' | 'crystalmine' | 'library' | 'magetower' | 'wall' | 'watchtower' | 'shrine';
 export type ItemId =
   | 'tools' | 'sword' | 'spear' | 'axe' | 'bow' | 'staff' | 'wand' | 'shield'
-  | 'tunic' | 'leather' | 'plate' | 'robe' | 'amulet' | 'ring' | 'horse';
+  | 'tunic' | 'leather' | 'plate' | 'robe' | 'amulet' | 'ring' | 'horse'
+  | 'club' | 'woodshield' | 'mail' | 'steelsword' | 'runesword';
 export type EquipSlot = 'main' | 'off' | 'body' | 'trinket' | 'mount';
 /** Kinds of experience (DESIGN §4.7): they weight which level-up options a unit is offered. */
 export type XpCategory = 'melee' | 'ranged' | 'building' | 'civic' | 'explore' | 'leader' | 'magic';
@@ -30,9 +31,11 @@ export type EfficiencyId =
 export type PassiveId =
   | 'regeneration' | 'poison' | 'skirmisher' | 'pathfinder' | 'ironskin' | 'leadership'
   | 'harvester' | 'prospector' | 'manaspring' | 'scholar' | 'marksman' | 'berserker'
-  | 'vampiric' | 'inspiring' | 'reflexes';
+  | 'vampiric' | 'inspiring' | 'reflexes'
+  | 'fortify' | 'industrious' | 'firemagic' | 'whitemagic' | 'healaura';
 export type ActiveId =
-  | 'powerstrike' | 'volley' | 'heal' | 'firebolt' | 'rally' | 'fortify' | 'blink'
+  | 'powerstrike' | 'volley' | 'heal' | 'firebolt' | 'rally' | 'blink'
+  | 'whirlwind' | 'recover'
   | 'masonry' | 'devotion';
 export type TechId =
   | 'mining' | 'writing' | 'croprotation' | 'masonry' | 'architecture' | 'guilds'
@@ -40,11 +43,14 @@ export type TechId =
   | 'tanning' | 'polearms' | 'shieldcraft' | 'platesmithing' | 'horsemanship' | 'tactics'
   | 'crystallore' | 'arcana' | 'wandcraft' | 'jewelcraft'
   | 'spell_heal' | 'spell_bless' | 'spell_fireball' | 'spell_haste' | 'spell_farsight'
-  | 'spell_summon' | 'spell_storm';
+  | 'spell_summon' | 'spell_storm'
+  | 'forestry' | 'metallurgy' | 'mentorship' | 'soulharvest'
+  | 'archery' | 'ironworking' | 'mailsmithing' | 'steelworking' | 'enchanting'
+  | 'pyromancy' | 'rites';
 export type SpellId = 'heal' | 'bless' | 'fireball' | 'haste' | 'farsight' | 'summon' | 'storm';
 export type PresetId =
   | 'commoner' | 'builder' | 'swordsman' | 'spearman' | 'archer' | 'knight'
-  | 'apprentice' | 'battlemage';
+  | 'apprentice' | 'battlemage' | 'whitemage' | 'militia';
 /** Visual body variant of a unit model (chosen from the body item). */
 export type BodyVariant = 'commoner' | 'light' | 'heavy' | 'robe' | 'leader';
 export type Gender = 'male' | 'female';
@@ -124,6 +130,10 @@ export interface ItemDef {
   canBuild?: boolean;        // tools
   mount?: boolean;           // horse
   body?: BodyVariant;        // visual body variant this armor selects
+  /** Equipment tier within its slot and kind: 0 wood, 1 iron (default), 2 steel, 3 enchanted. */
+  tier?: number;
+  /** The item whose model this one borrows in the 3D view (a steel sword looks like a sword). */
+  look?: ItemId;
   description: string;
   icon: string;              // path under /assets/icons
 }
@@ -179,6 +189,13 @@ export interface SkillOptionDef {
   active?: ActiveId;
   weight: number;            // base weight
   icon: string;
+  /**
+   * Advanced perk (DESIGN §4.7): only offered to a unit that already holds one of these options
+   * (LEVEL_OPTIONS ids; a passive or active it has, an efficiency it raised). Absent: a base perk.
+   */
+  requires?: string[];
+  /** Technology the unit's house must know before this perk is offered (White Magic: Rites of Light). */
+  tech?: TechId;
 }
 
 export interface ActiveSkillDef {
@@ -198,11 +215,21 @@ export interface TechDef {
   branch: 'civic' | 'military' | 'arcane';
   cost: number;
   requires: TechId[];
+  /** House-specific tech (DESIGN §6): only these houses have it in their tree (absent: everyone). */
+  only?: FactionId[];
+  /** Houses whose tree leaves this tech out (Crop Rotation: the undead, who never eat). */
+  except?: FactionId[];
+  /**
+   * Buildings the house must own, finished, to research this (DESIGN §6): a Forge for
+   * Ironworking, a level 2 Forge and a Mage Tower for Enchanting. Once learned it is kept.
+   */
+  needs?: { building: BuildingId; level?: number }[];
   description: string;
   unlocksBuildings?: BuildingId[];
   unlocksItems?: ItemId[];
   unlocksSpell?: SpellId;
-  bonus?: { resource?: ResourceId; mult?: number; damageMult?: number; maxBuildingLevel?: number };
+  /** levelOptions: extra options offered on every level-up of the house's units (Mentorship: a fourth). */
+  bonus?: { resource?: ResourceId; mult?: number; damageMult?: number; maxBuildingLevel?: number; levelOptions?: number };
   icon: string;
   /** Layout position in the research screen grid (column = tier, row within branch). */
   tier: number;
@@ -227,6 +254,8 @@ export interface PresetDef {
   items: ItemId[];
   sites: BuildingId[];       // buildings that can recruit it
   description: string;
+  /** Trained units start at level 2 with these perks (LEVEL_OPTIONS ids) already learned. */
+  perks?: string[];
 }
 
 export interface FactionDef {
@@ -247,6 +276,10 @@ export interface FactionDef {
   upkeep: ResourceCost;
   /** A commoner recruit's cost; presets add their items (in the house's own resources). */
   recruitCost: ResourceCost;
+  /** Extra units the house starts with besides its leader, builder and commoner (Thornwild: a warband). */
+  startingUnits?: PresetId[];
+  /** Multiplier on the house's research points (Thornwild: slow scholars). */
+  researchMult?: number;
   /** Passives every unit of the house is born with (Thornwild: Regeneration). */
   innatePassives?: PassiveId[];
   /** Base stats of the house's units other than the leader, when not the commoner's (undead: half). */
@@ -286,7 +319,7 @@ export interface Equipment {
 }
 
 export interface Buff {
-  id: 'bless' | 'fortify' | 'haste' | 'powerstrike' | 'farsight';
+  id: 'bless' | 'haste' | 'powerstrike' | 'farsight';
   turns: number;             // remaining turns (decremented at owner's turn start)
   damageMult?: number;
   armor?: number;
@@ -406,6 +439,8 @@ export interface GameSettings {
 
 export interface GameState {
   version: 1;
+  /** Rules revision the units were made under (absent: before the perk tree; sim/state RULES_REVISION). */
+  rules?: number;
   settings: GameSettings;
   width: number;
   height: number;
@@ -525,7 +560,7 @@ export interface AttackProfile {
   mods?: AttackMod[];
 }
 
-export type AttackModId = 'charge' | 'powerstrike' | 'leadership' | 'berserker' | 'vsMounted' | 'poison' | 'vampiric' | 'flank';
+export type AttackModId = 'charge' | 'powerstrike' | 'leadership' | 'berserker' | 'vsMounted' | 'poison' | 'vampiric' | 'flank' | 'firemagic';
 export interface AttackMod { id: AttackModId; label: string; mult?: number }
 
 /** Outcome preview of a spell or active skill on one target hex (sim/spells previewSpell, sim/skills previewSkill). */

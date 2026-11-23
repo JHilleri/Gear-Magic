@@ -1036,6 +1036,14 @@ export function itemModel(id: ItemId, race: RaceId): ItemModel {
       tip = new THREE.Vector3(0, 0.06 + bl + 0.07, 0);
       break;
     }
+    case 'club': {
+      // A hardwood cudgel: thin at the grip, swelling to a knotted head.
+      gb.add(G.cyl(0.03 * k, 0.013, 0.34, 8), T(0, 0.13, 0), P.WOOD);
+      gb.add(G.sph(0.034 * k, 10, 8), T(0, 0.31, 0), P.WOOD);
+      gb.add(G.cyl(0.015, 0.015, 0.07, 8), T(0, -0.02, 0), P.LEATHER);
+      tip = new THREE.Vector3(0, 0.34, 0);
+      break;
+    }
     case 'spear': {
       gb.add(G.cyl(0.011, 0.012, 0.92, 8), T(0, 0.07, 0), P.WOOD);
       gb.add(G.cyl(0.014, 0.016, 0.045, 8), T(0, 0.53, 0), P.METAL);

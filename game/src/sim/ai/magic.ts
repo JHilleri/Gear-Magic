@@ -399,15 +399,16 @@ export function mendPhase(ctx: Ctx): Action | null {
   return null;
 }
 
-/** Fortify (+7.5% armor per rank until next turn; uses the action) for exposed units that are done for the turn. */
-export function fortifyPhase(ctx: Ctx): Action | null {
+/** Second Wind (a weak self-heal that cures poison; uses the action) for hurt units that are done for the turn. */
+export function recoverPhase(ctx: Ctx): Action | null {
   for (const u of ctx.units) {
-    if (!ready(u, 'fortify') || u.acted || u.buffs.some((b) => b.id === 'fortify')) continue;
-    if (exposureAt(ctx, u, u.pos) < u.hp * 0.25) continue;
-    // Digging in forfeits the turn's work on a construction site.
+    if (!ready(u, 'recover') || u.acted) continue;
+    const missing = maxHp(ctx.s, u) - u.hp;
+    if (missing < 6 && !u.poisoned) continue;
+    // Catching one's breath forfeits the turn's work on a construction site.
     const site = buildingOn(ctx.s, u.pos);
     if (site && site.owner === ctx.f && site.buildLeft > 0 && canBuildWith(u)) continue;
-    const a = attempt(ctx, { type: 'skill', unit: u.id, skill: 'fortify' });
+    const a = attempt(ctx, { type: 'skill', unit: u.id, skill: 'recover' });
     if (a) return a;
   }
   return null;

@@ -14,7 +14,7 @@ import { currentFaction } from '../state';
 import { canBuildWith } from '../units';
 import { isVisible } from '../visibility';
 import { buildPhase, builderMovePhase, craftPhase, equipPhase, recruitPhase } from './economy-ai';
-import { empowerPhase, fortifyPhase, hastePhase, mendPhase, rallyPhase, spellPhase } from './magic';
+import { empowerPhase, recoverPhase, hastePhase, mendPhase, rallyPhase, spellPhase } from './magic';
 import { researchPhase } from './research-ai';
 import { getStrategy } from './strategy';
 import { attackPhase, leaderPhase, militaryMovePhase, retreatPhase } from './tactics';
@@ -131,7 +131,7 @@ const PHASES: Phase[] = [
   { name: 'military', run: militaryMovePhase },
   { name: 'mend', run: mendPhase },
   { name: 'recruit', run: recruitPhase },
-  { name: 'fortify', run: fortifyPhase },
+  { name: 'recover', run: recoverPhase },
 ];
 
 /**

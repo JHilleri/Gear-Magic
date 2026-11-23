@@ -10,7 +10,7 @@ import { computeVisibility } from './visibility';
 import { aiChooseLevelOption, applyLevelOption, mainXpCategory, queueLevelOffer } from './progression';
 import { applyProduction, captureBuildings, progressConstruction } from './economy';
 import { applyDamage, clearReactions, poisonOn } from './combat';
-import { augmentRank, inspireXp, regenHeal, venomDamage } from '../data/ranks';
+import { augmentRank, auraHeal, inspireXp, regenHeal, venomDamage } from '../data/ranks';
 import { runNeutralTurn } from './neutral';
 import { checkStandingOrders } from './orders';
 import { buildingOn, giveXp, isFunctional, isHumanFaction, logEvent } from './ruleutil';
@@ -119,6 +119,28 @@ export function startTurn(state: GameState, faction: FactionId): GameEvent[] {
     if (rank <= 0) continue;
     for (const o of sortedUnitsOf(state, faction)) {
       if (o.id !== u.id && hexDistance(o.pos, u.pos) === 1) events.push(...giveXp(state, o, mainXpCategory(o), inspireXp(rank)));
+    }
+  }
+
+  // White magic: the caster's ward cures poison around it, and a Healing Aura mends its neighbours.
+  for (const u of sortedUnitsOf(state, faction)) {
+    const white = augmentRank(u, 'whitemagic');
+    const aura = augmentRank(u, 'healaura');
+    if (white <= 0 && aura <= 0) continue;
+    for (const o of sortedUnitsOf(state, faction)) {
+      const d = hexDistance(o.pos, u.pos);
+      if (d > 1) continue;
+      let heal = d === 1 && aura > 0 ? auraHeal(aura) : 0;
+      if (white > 0 && o.poisoned) {
+        o.poisoned = false;
+        delete o.poisonDamage;
+        heal += 3 * (white - 1);
+      }
+      const amount = Math.min(heal, effectiveStats(state, o).maxHp - o.hp);
+      if (amount > 0) {
+        o.hp += amount;
+        events.push({ type: 'unitHealed', unit: o.id, amount });
+      }
     }
   }
 

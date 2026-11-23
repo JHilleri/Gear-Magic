@@ -14,6 +14,7 @@ import type {
 } from '../core/types';
 import { hexCorner, hexToWorld, inBounds, offsetToAxial, axialToOffset, spiral, tileIndex, neighbors } from '../core/hex';
 import { FACTIONS } from '../data/factions';
+import { ITEMS } from '../data/items';
 import { COMMONER_STATS, LEADER_STATS } from '../data/presets';
 import { SPELLS } from '../data/spells';
 import { zeroXp } from '../data/skills';
@@ -115,7 +116,7 @@ const state: GameState = {
   tiles: Array.from({ length: W * H }, (_, i) => ({ terrain: 'grass' as const, deposit: null, elevation: 0.5, building: null, variant: (i * 7) % 6 })),
   units: {}, buildings: {}, factions: {}, turnOrder: ['valen', 'thorn', 'ashen'], currentTurn: 0, round: 3, nextId: 1, rngState: 1, log: [], winner: null, gameOver: false,
 };
-const SLOT: Record<ItemId, keyof Unit['equipment']> = { tools: 'main', sword: 'main', spear: 'main', axe: 'main', bow: 'main', staff: 'main', wand: 'main', shield: 'off', tunic: 'body', leather: 'body', plate: 'body', robe: 'body', amulet: 'trinket', ring: 'trinket', horse: 'mount' };
+const SLOT = Object.fromEntries(Object.values(ITEMS).map((d) => [d.id, d.slot])) as Record<ItemId, keyof Unit['equipment']>;
 
 function addUnit(faction: FactionId, col: number, row: number, items: ItemId[], opts: Partial<Unit> = {}): Unit {
   const id = nextId++;

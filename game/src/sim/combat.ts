@@ -8,10 +8,10 @@ import { TERRAIN, FLAT_TERRAIN, ROUGH_FOR_MOUNTS } from '../data/terrain';
 import { BUILDINGS } from '../data/buildings';
 import { ITEMS } from '../data/items';
 import { FACTIONS } from '../data/factions';
-import { augmentRank, berserkMult, drainShare, extraReactions, leadershipMult, marksmanMin, venomDamage } from '../data/ranks';
+import { augmentRank, berserkMult, drainShare, extraReactions, fireMagicMult, leadershipMult, marksmanMin, venomDamage } from '../data/ranks';
 import { getTile, isEnemy } from './state';
 import { effectiveStats, getAttackDefs, isMounted, eff, mainAttackKind } from './units';
-import { techDamageMult } from './research';
+import { resourceMult, techDamageMult } from './research';
 import { checkVictory } from './turn';
 import { buildingOn, giveXp, isFunctional, isHumanFaction, logEvent, logFor, round2, roundHalfUp, unitOn } from './ruleutil';
 import { FIGHT_HONOR, killReward } from './houses';
@@ -163,6 +163,12 @@ function buildProfile(state: GameState, unit: Unit, target: Unit, def: AttackDef
     const m = leadershipMult(lead);
     dmg *= m;
     mods.push({ id: 'leadership', label: 'Leadership', mult: m });
+  }
+  const fire = augmentRank(unit, 'firemagic');
+  if (kind === 'magic' && fire > 0) {
+    const m = fireMagicMult(fire);
+    dmg *= m;
+    mods.push({ id: 'firemagic', label: 'Fire Magic', mult: m });
   }
   const berserk = augmentRank(unit, 'berserker');
   if (kind === 'melee' && berserk > 0 && unit.hp < st.maxHp / 2) {
@@ -551,7 +557,8 @@ export function killUnit(state: GameState, unit: Unit, killer: Unit | null, cat?
     const fsk = state.factions[creditFaction];
     if (fsk) {
       for (const [r, n] of Object.entries(killReward(creditFaction, unit)) as [ResourceId, number][]) {
-        fsk.resources[r] = round2((fsk.resources[r] ?? 0) + n);
+        // (Soul Harvest: +50% dark energy.)
+        fsk.resources[r] = round2((fsk.resources[r] ?? 0) + n * (r === 'dark' ? resourceMult(state, creditFaction, 'dark') : 1));
       }
     }
   }

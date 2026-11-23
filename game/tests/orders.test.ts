@@ -72,8 +72,9 @@ describe('order action', () => {
     expect(fighter.order).toBeUndefined();
     expect(ended(r.events)).toEqual([]); // cleared by its own command: no "order ended" news
 
-    const guard = makeTestUnit(s, 'valen', at(1, 8), { actives: ['fortify'], order: 'sentry' });
-    expect(applyAction(s, { type: 'skill', unit: guard.id, skill: 'fortify' }).ok).toBe(true);
+    const guard = makeTestUnit(s, 'valen', at(1, 8), { actives: ['recover'], order: 'sentry' });
+    guard.hp -= 5;
+    expect(applyAction(s, { type: 'skill', unit: guard.id, skill: 'recover' }).ok).toBe(true);
     expect(guard.order).toBeUndefined();
 
     const builder = makeTestUnit(s, 'valen', off(at(5, 5), 1), { items: ['tools'], order: 'sentry' });

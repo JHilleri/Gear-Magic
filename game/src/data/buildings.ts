@@ -7,7 +7,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   castle: {
     id: 'castle', name: 'Castle', terrains: ['grass', 'plains', 'hills'], output: { gold: 3, food: 1, research: 3 },
     cost: { stone: 30, wood: 20, gold: 30 }, buildPoints: 6, unlock: null, defense: [25, 30, 35], heal: 10,
-    territoryRadius: 2, recruits: ['commoner', 'builder', 'swordsman', 'spearman', 'archer', 'knight', 'apprentice'],
+    territoryRadius: 2, recruits: ['commoner', 'builder', 'militia', 'swordsman', 'spearman', 'archer', 'knight', 'apprentice', 'whitemage'],
     armory: true, maxLevel: 3, uncapturable: true,
     description: 'Seat of your house. Your leader can recruit any unit here. While the leader stands on it, all your buildings produce 10% more. Only one castle: building a new one moves your seat. Razed, not captured.',
     icon: 'buildings/castle.png', model: 'castle',
@@ -43,7 +43,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   training: {
     id: 'training', name: 'Training Ground', terrains: ['grass', 'plains'], output: {},
     cost: { wood: 12, gold: 14 }, buildPoints: 3, unlock: null, territoryRadius: 1, armory: true,
-    recruits: ['commoner', 'swordsman', 'spearman', 'archer'], xpPerTurn: { cat: 'melee', rangedCat: 'ranged', amount: 5 }, maxLevel: 3,
+    recruits: ['commoner', 'militia', 'swordsman', 'spearman', 'archer'], xpPerTurn: { cat: 'melee', rangedCat: 'ranged', amount: 5 }, maxLevel: 3,
     description: 'Units stationed here gain 5 melee XP per turn (ranged XP for a unit with a bow; 8 at level 2, 10 at level 3). Recruits commoners, fighters and archers.',
     icon: 'buildings/training.png', model: 'training',
   },
@@ -65,7 +65,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   magetower: {
     id: 'magetower', name: 'Mage Tower', terrains: ['grass', 'plains', 'forest', 'hills', 'crystal'], output: { mana: 2 },
     cost: { stone: 18, crystal: 10, gold: 16 }, buildPoints: 4, unlock: 'arcana', territoryRadius: 1, armory: true,
-    recruits: ['apprentice', 'battlemage'], xpPerTurn: { cat: 'magic', amount: 3 }, maxLevel: 3,
+    recruits: ['apprentice', 'whitemage', 'battlemage'], xpPerTurn: { cat: 'magic', amount: 3 }, maxLevel: 3,
     description: 'Produces mana and channels global spells within its range (a mage inside extends the range). Units inside gain 3 magic XP per turn (5 at level 2, 6 at level 3). Recruits mages.',
     icon: 'buildings/magetower.png', model: 'magetower',
   },

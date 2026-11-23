@@ -176,7 +176,6 @@ export const EFFICIENCY_NAMES: Record<EfficiencyId, string> = {
 /** Timed effects on a unit (the sheet's status pills): name, symbol and what it does. */
 export const BUFF_INFO: Record<Unit['buffs'][number]['id'], { name: string; icon: string; text: (b: Unit['buffs'][number]) => string }> = {
   bless: { name: SPELLS.bless?.name ?? 'Bless', icon: 'star', text: (b) => `+${Math.round(((b.damageMult ?? 1.2) - 1) * 100)}% damage, +${b.armor ?? 10}% armor` },
-  fortify: { name: ACTIVES.fortify.name, icon: 'shield', text: (b) => `+${b.armor ?? 7.5}% armor` },
   haste: { name: SPELLS.haste?.name ?? 'Haste', icon: 'boot', text: () => 'Extra movement this turn' },
   powerstrike: { name: ACTIVES.powerstrike.name, icon: 'sword', text: (b) => `Next melee attack deals ${Math.round(((b.damageMult ?? 1.15) - 1) * 100)}% more damage` },
   farsight: { name: SPELLS.farsight?.name ?? 'Farsight', icon: 'eye', text: () => 'Revealing a distant area' },

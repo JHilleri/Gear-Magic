@@ -189,14 +189,16 @@ describe('effectiveStats', () => {
     expect(st.block).toBe(5); // shield 2 + plate 3
     expect(st.maxHp).toBe(COMMONER_STATS.maxHp + 10);
     expect(st.mov).toBe(COMMONER_STATS.mov - 1 + 3);
-    u.passives.push('ironskin');
-    u.buffs.push({ id: 'fortify', turns: 1, armor: 20 }, { id: 'bless', turns: 2, armor: 10, damageMult: 1.2 });
+    u.passives.push('ironskin', 'fortify');
+    u.ranks = { fortify: 2 }; // holding ground: +20% armor
+    u.buffs.push({ id: 'bless', turns: 2, armor: 10, damageMult: 1.2 });
     expect(effectiveStats(s, u).armor).toBe(60); // 30 + 20 + 10
     expect(effectiveStats(s, u).block).toBe(6); // 5 + Iron Skin 1 (Fortify adds armor only)
     u.base.armor = 20; // a veteran's own 20%: 80 → clamp 70 (DESIGN §4.1)
     expect(effectiveStats(s, u).armor).toBe(70);
     u.base.armor = 0;
-    u.buffs = [{ id: 'fortify', turns: 0, armor: 20 }]; // expired buffs don't count
+    u.buffs = [{ id: 'bless', turns: 0, armor: 20 }]; // expired buffs don't count
+    u.moved = true; // and Fortify only holds while the unit has not moved
     expect(effectiveStats(s, u).armor).toBe(30);
     expect(effectiveStats(s, u).block).toBe(6); // 5 + Iron Skin 1
     const slow = makeTestUnit(s, 'valen', at(2, 1), { base: { ...COMMONER_STATS, mov: 1 }, items: ['plate'] });
@@ -274,7 +276,7 @@ describe('equip / unequip', () => {
   function armoryState() {
     const s = makeTestState();
     s.factions.valen.stockpile = { sword: 1, bow: 1, shield: 1, plate: 1, horse: 1, amulet: 1, tunic: 2 };
-    s.factions.valen.techs = ['tanning', 'shieldcraft', 'mining', 'platesmithing', 'polearms', 'horsemanship', 'crystallore', 'wandcraft', 'jewelcraft'];
+    s.factions.valen.techs = ['ironworking', 'archery', 'tanning', 'shieldcraft', 'mining', 'platesmithing', 'polearms', 'horsemanship', 'crystallore', 'wandcraft', 'jewelcraft'];
     makeTestBuilding(s, 'forge', 'valen', at(3, 3));
     const u = makeTestUnit(s, 'valen', at(3, 3));
     return { s, u };

@@ -5,7 +5,7 @@ import { hexDistance, hexEq, inBounds, spiral, tileIndex } from '../../core/hex'
 import { BUILDINGS } from '../../data/buildings';
 import { FLAT_TERRAIN } from '../../data/terrain';
 import { tileDefense } from '../combat';
-import { fireboltOf, volleyProfile } from '../skills';
+import { fireboltOf, volleyProfile, whirlwindVictims } from '../skills';
 import { baseOutput, producesFor, workedOnly } from '../houses';
 import { augmentRank } from '../../data/ranks';
 import { canBuildAt, computeTerritory } from '../economy';
@@ -279,6 +279,11 @@ function execute(ctx: Ctx, p: Plan): Action | null {
   if (p.kind === 'melee' && ready(u, 'powerstrike') && !hasBuff(u, 'powerstrike')) {
     const a = attempt(ctx, { type: 'skill', unit: u.id, skill: 'powerstrike' });
     if (a) { ctx.t.pending = pend; return a; }
+  }
+  // Two or more enemies in reach: a Whirlwind hits them all (60% each at rank 1) and takes no riposte.
+  if (p.kind === 'melee' && ready(u, 'whirlwind') && whirlwindVictims(ctx.s, u).length >= 2) {
+    const a = attempt(ctx, { type: 'skill', unit: u.id, skill: 'whirlwind' });
+    if (a) return a;
   }
   switch (p.kind) {
     case 'firebolt':

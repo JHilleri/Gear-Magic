@@ -1,15 +1,15 @@
 // Unit creation, stats, equipment. See DESIGN §4.
 import type {
   Appearance, AttackDef, AttackKind, BodyVariant, Buff, Building, EliteId, EquipSlot, FactionId, GameEvent, GameState, Gender, Hex, ItemId, MonsterKind, PresetId, RaceId,
-  ResourceCost, StatBreakdown, StatContribution, Unit, UnitStats,
+  ResourceCost, SkillOptionDef, StatBreakdown, StatContribution, Unit, UnitStats,
 } from '../core/types';
 import { FACTIONS, MONSTERS } from '../data/factions';
 import { ITEMS, FISTS_ATTACK } from '../data/items';
 import { BUILDINGS } from '../data/buildings';
-import { PRESETS, COMMONER_STATS, LEADER_STATS } from '../data/presets';
+import { PRESETS, COMMONER_STATS, LEADER_PERKS, LEADER_STATS } from '../data/presets';
 import { TECHS } from '../data/research';
 import { ACTIVES, LEVEL_OPTION_BY_ID, PASSIVES, zeroXp } from '../data/skills';
-import { augmentRank, extraMov, ironskinBlock, rankedName } from '../data/ranks';
+import { augmentRank, extraMov, fortifyArmor, ironskinBlock, isUpgradable, rankedName, type AugmentId } from '../data/ranks';
 import { ELITES } from '../data/elites';
 import { SPELLS } from '../data/spells';
 import { tileIndex } from '../core/hex';
@@ -32,6 +32,42 @@ export interface CreateUnitOpts {
 }
 
 export const ARMOR_MAX = 70;
+/** Multiplier applied by each efficiency pick. */
+export const EFFICIENCY_STEP = 1.25;
+
+/**
+ * Give `unit` what level option `def` teaches: stat points, an efficiency step, a new passive or
+ * active, or one more rank of one it has (DESIGN §4.8). Building unlocks are learned once.
+ */
+export function learnOption(unit: Unit, def: SkillOptionDef): void {
+  switch (def.kind) {
+    case 'stat':
+      for (const [k, v] of Object.entries(def.stat ?? {}) as [keyof UnitStats, number][]) {
+        unit.base[k] += v;
+        if (k === 'maxHp') unit.hp += v; // new vigour comes with the hit points
+      }
+      break;
+    case 'efficiency':
+      if (def.efficiency) {
+        const cur = unit.efficiency[def.efficiency] ?? 1;
+        unit.efficiency[def.efficiency] = Math.round(cur * EFFICIENCY_STEP * 10000) / 10000;
+      }
+      break;
+    case 'passive':
+    case 'active': {
+      const id = (def.kind === 'passive' ? def.passive : def.active) as AugmentId | undefined;
+      if (!id) break;
+      const rank = augmentRank(unit, id);
+      if (rank === 0) {
+        if (def.kind === 'passive') unit.passives.push(def.passive!);
+        else unit.actives.push(def.active!);
+      } else if (isUpgradable(id)) {
+        (unit.ranks ??= {})[id] = rank + 1;
+      }
+      break;
+    }
+  }
+}
 /** Extra max HP per level above a unit's starting level (DESIGN §4.7). */
 export const HP_PER_LEVEL = 4;
 const STAT_KEYS: (keyof UnitStats)[] = ['maxHp', 'str', 'dex', 'int', 'armor', 'block', 'mov', 'vis'];
@@ -143,7 +179,9 @@ export function createUnit(state: GameState, opts: CreateUnitOpts): Unit {
     for (const k of STAT_KEYS) base[k] += mods[k] ?? 0;
   }
   const startLevel = mdef ? mdef.level : 1;
-  const level = Math.max(0, Math.floor(opts.level ?? (mdef ? mdef.level : isLeader ? 2 : 1)));
+  // Trained specialists (and every leader) start at level 2 with their trade's base perk (DESIGN §4.7).
+  const perks = mdef ? [] : isLeader ? LEADER_PERKS : (opts.preset ? PRESETS[opts.preset].perks ?? [] : []);
+  const level = Math.max(0, Math.floor(opts.level ?? (mdef ? mdef.level : isLeader || perks.length ? 2 : 1)));
   base.maxHp += HP_PER_LEVEL * Math.max(0, level - Math.max(1, startLevel));
 
   const id = newId(state);
@@ -185,6 +223,12 @@ export function createUnit(state: GameState, opts: CreateUnitOpts): Unit {
   if (opts.preset && !mdef) {
     for (const it of PRESETS[opts.preset].items) unit.equipment[ITEMS[it].slot] = it;
   }
+  for (const pid of perks) {
+    const def = LEVEL_OPTION_BY_ID[pid];
+    if (!def) continue;
+    learnOption(unit, def);
+    unit.learned!.push({ level: Math.max(2, level), option: pid });
+  }
   // Who the recruit is comes first (gender, looks), then a name from the matching pool.
   assignAppearance(state.settings?.seed ?? 1, unit, opts.gender);
   if (opts.name === undefined && !mdef && !isLeader) unit.name = pickUnitName(state, opts.faction, unit.gender === 'female');
@@ -200,7 +244,7 @@ const STAT_NAMES: Record<keyof UnitStats, string> = {
   maxHp: 'Max HP', str: 'Strength', dex: 'Dexterity', int: 'Intellect', armor: 'Armor', block: 'Block', mov: 'Movement', vis: 'Vision',
 };
 const BUFF_NAMES: Record<Buff['id'], string> = {
-  bless: SPELLS.bless.name, fortify: ACTIVES.fortify.name, haste: SPELLS.haste.name,
+  bless: SPELLS.bless.name, haste: SPELLS.haste.name,
   powerstrike: ACTIVES.powerstrike.name, farsight: SPELLS.farsight.name,
 };
 
@@ -242,6 +286,13 @@ function sumStats(unit: Unit, sink?: StatSink): UnitStats {
     const v = ironskinBlock(ironskin);
     s.block += v;
     sink?.('block', { source: rankedName(PASSIVES.ironskin.name, ironskin), kind: 'passive', value: v, passive: 'ironskin' });
+  }
+  // Fortify: armor while the unit holds its ground (it has not moved this turn).
+  const fortify = augmentRank(unit, 'fortify');
+  if (fortify > 0 && !unit.moved) {
+    const v = fortifyArmor(fortify);
+    s.armor += v;
+    sink?.('armor', { source: `${rankedName(PASSIVES.fortify.name, fortify)} (holding ground)`, kind: 'passive', value: v, passive: 'fortify' });
   }
   for (const p of ['skirmisher', 'pathfinder'] as const) {
     const r = augmentRank(unit, p);

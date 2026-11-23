@@ -1,6 +1,6 @@
 // Game state construction & basic queries. Pure; no three.js / DOM.
 import type {
-  Building, BuildingId, BuildingInstanceId, FactionId, FactionState, GameSettings, GameState, Hex, LogEntry, MonsterKind, Resources, Tile, Unit,
+  Building, BuildingId, BuildingInstanceId, FactionId, FactionState, GameSettings, GameState, Hex, LogEntry, MonsterKind, Resources, TechId, Tile, Unit,
   UnitId, XpCategory,
 } from '../core/types';
 import { hexDistance, inBounds, spiral, tileIndex } from '../core/hex';
@@ -152,6 +152,7 @@ export function createGame(settings: GameSettings): GameState {
 
   const state: GameState = {
     version: 1,
+    rules: RULES_REVISION,
     settings: cleanSettings,
     width: map.width,
     height: map.height,
@@ -185,9 +186,11 @@ export function createGame(settings: GameSettings): GameState {
     leader.equipment.body = 'tunic';
     leader.hp = effectiveStats(state, leader).maxHp;
 
-    const spots = freeSpawnHexes(state, start, 2);
+    const extra = FACTIONS[f].startingUnits ?? [];
+    const spots = freeSpawnHexes(state, start, 2 + extra.length);
     if (spots[0]) createUnit(state, { faction: f, pos: spots[0], preset: 'builder' });
     if (spots[1]) createUnit(state, { faction: f, pos: spots[1], preset: 'commoner' });
+    extra.forEach((p, i) => { if (spots[2 + i]) createUnit(state, { faction: f, pos: spots[2 + i], preset: p }); });
   });
 
   spawnInitialMonsters(state, map.ruins);
@@ -371,6 +374,44 @@ export function migrateAugmentRanks(u: Unit): void {
   else delete u.ranks;
 }
 
+/** Rules revision of a new game. 2: the perk tree (a save below it gets migratePerkTree once). 3: the longer tech tree (migrateTechTree). */
+export const RULES_REVISION = 3;
+
+/**
+ * The longer tech tree (DESIGN §6): swords, axes and bows used to need no research, and the spells
+ * and plate had no school or steel before them. A save keeps everything it could already make.
+ */
+export function migrateTechTree(techs: TechId[]): void {
+  const add = (t: TechId) => { if (!techs.includes(t)) techs.push(t); };
+  add('archery');
+  add('ironworking');
+  if (techs.includes('spell_fireball')) add('pyromancy');
+  if (techs.includes('spell_heal')) add('rites');
+  if (techs.includes('platesmithing') || techs.includes('tactics')) { add('mailsmithing'); add('steelworking'); }
+}
+
+/**
+ * The perk tree (DESIGN §4.7): Fortify became a passive (a save's Fortify skill, its rank kept, and
+ * its offers move over; the old timed buff is dropped) and every human is born Industrious, which a
+ * unit recruited before the tree lacks.
+ */
+export function migratePerkTree(u: Unit): void {
+  const actives = u.actives as string[];
+  const i = Array.isArray(actives) ? actives.indexOf('fortify') : -1;
+  if (i >= 0) {
+    actives.splice(i, 1);
+    if (!u.passives.includes('fortify')) u.passives.push('fortify');
+  }
+  if (u.cooldowns) delete (u.cooldowns as Record<string, number>).fortify;
+  if (Array.isArray(u.buffs)) u.buffs = u.buffs.filter((b) => (b.id as string) !== 'fortify');
+  const rename = (id: string): string => (id === 'active_fortify' ? 'passive_fortify' : id);
+  for (const l of u.learned ?? []) l.option = rename(l.option);
+  if (Array.isArray(u.levelUpOptions)) u.levelUpOptions = u.levelUpOptions.map((set) => [...new Set(set.map(rename))]);
+  if (!u.monster && Array.isArray(u.passives)) {
+    for (const p of FACTIONS[u.faction]?.innatePassives ?? []) if (p === 'industrious' && !u.passives.includes(p)) u.passives.push(p);
+  }
+}
+
 /** Parse a saved game. Throws on malformed input; back-fills fields that older saves may lack. */
 export function deserialize(json: string): GameState {
   const raw = JSON.parse(json) as Partial<GameState>;
@@ -395,10 +436,19 @@ export function deserialize(json: string): GameState {
       if (FACTIONS[fs.id]?.coin === 'honor') { fs.resources.honor = fs.resources.gold ?? 0; fs.resources.gold = 0; }
     }
     if (fs.resources && !Number.isFinite(fs.resources.dark)) fs.resources.dark = 0;
+    // A tech that left the house's tree (the undead's Crop Rotation) becomes the one that took its place.
+    if (Array.isArray(fs.techs) && fs.id === 'ashen' && fs.techs.includes('croprotation')) {
+      fs.techs = fs.techs.filter((t) => t !== 'croprotation');
+      if (!fs.techs.includes('soulharvest')) fs.techs.push('soulharvest');
+      if (fs.researching === 'croprotation') fs.researching = 'soulharvest';
+    }
     if (fs.income) { fs.income.honor ??= 0; fs.income.dark ??= 0; }
   }
   // Units from a save made before the balance pass (no block stat): they also levelled on the old,
   // higher XP thresholds, so the levels their XP already pays for are granted once the state is whole.
+  const prePerkTree = (state.rules ?? 1) < 2;
+  if ((state.rules ?? 1) < 3) for (const fs of Object.values(state.factions)) if (fs.id !== 'neutral' && Array.isArray(fs.techs)) migrateTechTree(fs.techs);
+  state.rules = RULES_REVISION;
   const preBalance: Unit[] = [];
   for (const u of Object.values(state.units)) {
     if (u.base && !Number.isFinite(u.base.block) && !u.monster) preBalance.push(u);
@@ -410,6 +460,7 @@ export function deserialize(json: string): GameState {
     // Level history and standing orders came later: older saves have neither (no history, no order).
     if (!Array.isArray(u.learned)) u.learned = [];
     migrateUnitBalance(u);
+    if (prePerkTree) migratePerkTree(u);
     migrateAugmentRanks(u);
     // Gender and looks came later: an older human keeps the gender its name was drawn for.
     if (!u.monster && hasAppearance(u.race) && (!u.gender || (!u.isLeader && (!u.look || !Number.isInteger(u.look.face))))) {

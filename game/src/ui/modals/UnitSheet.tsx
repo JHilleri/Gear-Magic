@@ -8,7 +8,9 @@ import type { EquipSlot, GameState, Unit, UnitStats } from '../../core/types';
 import { BUILDINGS } from '../../data/buildings';
 import { FACTIONS, MONSTERS, upkeepText } from '../../data/factions';
 import { FISTS_ATTACK, ITEMS } from '../../data/items';
-import { LEADER_XP_MULT, xpToNext } from '../../data/skills';
+import { LEADER_XP_MULT, LEVEL_OPTION_BY_ID, unlockedBy, xpToNext } from '../../data/skills';
+import { prerequisiteMet, techMet } from '../../sim/progression';
+import { TECHS } from '../../data/research';
 import { TERRAIN } from '../../data/terrain';
 import { dutyOf } from '../../game/duty';
 import { poisonOn, tileDefense } from '../../sim/combat';
@@ -123,7 +125,7 @@ function Hero({ s, u, own, stats }: { s: GameState; u: Unit; own: boolean; stats
               sub={works ? 'Its multiplier on that building\'s output' : 'Not working any building now'}>
               {workerBonusText(safe(() => canBuildWith(u), false))} Its work efficiencies multiply the output too.
               {!works && ' It works a building by standing on one of yours that produces something.'}</TipCard>)}>
-              <Sym name="hammer" /><small>{works ? 'Working' : 'As worker'}</small><b>{fmtMult(safe(() => canBuildWith(u), false) ? WORKER_MULT : BARE_WORKER_MULT)}</b>
+              <Sym name="hammer" /><small>{works ? 'Working' : 'As worker'}</small><b>{fmtMult(safe(() => workerMult(u), BARE_WORKER_MULT))}</b>
             </span>
           )}
           {Object.keys(income).length > 0 && <span class="us-fact us-fact-income" {...tip('Brought in every turn by its items and passives')}><small>Yields</small><Output out={income} /></span>}
@@ -377,6 +379,7 @@ function AugmentList({ u, own }: { u: Unit; own: boolean }) {
 // ───────────────────────────── experience ─────────────────────────────
 
 function XpTable({ u }: { u: Unit }) {
+  const s = useUi().store.state!;
   const rows = xpRows(u);
   const top = rows.reduce<XpRow | null>((best, r) => (r.level > (best?.level ?? 0) ? r : best), null);
   return (
@@ -400,7 +403,12 @@ function XpTable({ u }: { u: Unit }) {
             <span class="us-xp-src">{XP_SOURCES[r.cat]}</span>
             <span class="us-xp-fav">
               {fav.map((o) => (
-                <span key={o.id} class={cls('us-fav', `kind-${o.kind}`)} {...tip(<TipCard icon={<Icon k={optionIcon(o)} size={32} />} title={o.name} sub={o.categories.map((c) => XP_NAMES[c]).join(' · ')}>{o.description}</TipCard>)}>
+                <span key={o.id} class={cls('us-fav', `kind-${o.kind}`, (!prerequisiteMet(u, o) || !techMet(s, u, o)) && 'locked')} {...tip(<TipCard icon={<Icon k={optionIcon(o)} size={32} />} title={o.name} sub={o.categories.map((c) => XP_NAMES[c]).join(' · ')}>
+                  {o.description}
+                  {!prerequisiteMet(u, o) && <div class="t-bad">Locked: needs {o.requires!.map((r) => LEVEL_OPTION_BY_ID[r]?.name ?? r).join(' or ')}</div>}
+                  {!techMet(s, u, o) && <div class="t-bad">Locked: needs research {TECHS[o.tech!].name}</div>}
+                  {unlockedBy(o.id).length > 0 && <div class="t-dim">Opens {unlockedBy(o.id).map((x) => x.name).join(', ')}</div>}
+                </TipCard>)}>
                   <Icon k={optionIcon(o)} size={22} />
                 </span>
               ))}

@@ -8,15 +8,20 @@ export const COMMONER_STATS: UnitStats = { maxHp: 30, str: 4, dex: 4, int: 3, ar
 export const UNDEAD_STATS: UnitStats = { maxHp: 15, str: 2, dex: 2, int: 2, armor: 0, block: 0, mov: 5, vis: 4 };
 export const LEADER_STATS: UnitStats = { maxHp: 46, str: 6, dex: 5, int: 5, armor: 10, block: 1, mov: 5, vis: 5 };
 
+/** Every leader starts at level 2 knowing how to lead: the base perk of the command branch. */
+export const LEADER_PERKS: readonly string[] = ['passive_leadership'];
+
 export const PRESETS: Record<PresetId, PresetDef> = {
   commoner:   { id: 'commoner', name: 'Commoner', items: [], sites: ['house', 'castle', 'training'], description: 'An unequipped villager. Give them tools, weapons or armor to specialise.' },
-  builder:    { id: 'builder', name: 'Builder', items: ['tools'], sites: ['house', 'castle'], description: "A commoner with Builder's Tools: constructs and upgrades buildings, and works them at ×2.5 output (×2 bare-handed)." },
-  swordsman:  { id: 'swordsman', name: 'Swordsman', items: ['sword', 'tunic'], sites: ['training', 'castle'], description: 'Sword and padded tunic. Solid line infantry.' },
-  spearman:   { id: 'spearman', name: 'Spearman', items: ['spear', 'leather'], sites: ['training', 'castle'], description: 'Spear and leather armor. First strike; deadly to cavalry.' },
-  archer:     { id: 'archer', name: 'Archer', items: ['bow', 'leather'], sites: ['training', 'castle'], description: 'Longbow and leather armor. Attacks from 2 hexes.' },
-  knight:     { id: 'knight', name: 'Knight', items: ['sword', 'shield', 'plate', 'horse'], sites: ['castle'], description: 'Mounted, plated and shielded. Expensive and devastating on open ground.' },
-  apprentice: { id: 'apprentice', name: 'Apprentice', items: ['wand', 'robe'], sites: ['magetower', 'castle'], description: 'Wand and robe. Ranged magic and a trickle of mana.' },
-  battlemage: { id: 'battlemage', name: 'Battle Mage', items: ['staff', 'robe', 'ring'], sites: ['magetower'], description: 'Staff, robe and Ring of Focus. Heavy magical firepower.' },
+  builder:    { id: 'builder', name: 'Builder', items: ['tools'], sites: ['house', 'castle'], description: "A commoner with Builder's Tools: constructs and upgrades buildings, and works them at ×2 output (×1.5 bare-handed), more with the Industrious perk." },
+  militia:    { id: 'militia', name: 'Militia', items: ['club', 'woodshield'], sites: ['training', 'castle'], description: 'Club and wooden shield: a levy any house can raise before it works iron.' },
+  swordsman:  { id: 'swordsman', name: 'Swordsman', items: ['sword', 'tunic'], sites: ['training', 'castle'], perks: ['eff_attack'], description: 'Sword and padded tunic. Solid line infantry. Level 2: Weapon Mastery.' },
+  spearman:   { id: 'spearman', name: 'Spearman', items: ['spear', 'leather'], sites: ['training', 'castle'], perks: ['eff_attack'], description: 'Spear and leather armor. First strike; deadly to cavalry. Level 2: Weapon Mastery.' },
+  archer:     { id: 'archer', name: 'Archer', items: ['bow', 'leather'], sites: ['training', 'castle'], perks: ['eff_ranged'], description: 'Longbow and leather armor. Attacks from 2 hexes. Level 2: Keen Eye.' },
+  knight:     { id: 'knight', name: 'Knight', items: ['sword', 'shield', 'plate', 'horse'], sites: ['castle'], perks: ['eff_attack'], description: 'Mounted, plated and shielded. Expensive and devastating on open ground. Level 2: Weapon Mastery.' },
+  apprentice: { id: 'apprentice', name: 'Apprentice', items: ['wand', 'robe'], sites: ['magetower', 'castle'], perks: ['passive_firemagic'], description: 'Wand and robe. Ranged magic and a trickle of mana. Level 2: Fire Magic.' },
+  battlemage: { id: 'battlemage', name: 'Battle Mage', items: ['staff', 'robe', 'ring'], sites: ['magetower'], perks: ['passive_firemagic'], description: 'Staff, robe and Ring of Focus. Heavy magical firepower. Level 2: Fire Magic.' },
+  whitemage:  { id: 'whitemage', name: 'White Mage', items: ['wand', 'robe'], sites: ['magetower', 'castle'], perks: ['passive_whitemagic'], description: 'Wand and robe. Cures poison around it; its levels open Mend, the Healing Aura and Shrines. Level 2: White Magic.' },
 };
 
 export const PRESET_LIST = Object.values(PRESETS);

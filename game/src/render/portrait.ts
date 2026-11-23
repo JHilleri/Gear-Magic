@@ -1,6 +1,7 @@
 // Live portraits: a bust of the unit's own model — its gendered body, face, hair, beard and eyes —
 // rendered once into a small off-screen target and cached as a data URL for the UI. Only bodies
 // with a head frame (the bald, gendered ones) get one; every other unit keeps its painted portrait.
+import { itemLook } from '../data/items';
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -65,7 +66,7 @@ export function createPortraitRenderer(renderer: THREE.WebGLRenderer, assets: As
     const w = W * scale, h = H * scale;
     const target = targetFor(rig, scale);
     const model = skeletonClone(sk.scene);
-    if (u.race === 'human' && !isUnifiedBody(entry)) attachCharacterRegalia(assets, model, u.equipment.body, u.gender);
+    if (u.race === 'human' && !isUnifiedBody(entry)) attachCharacterRegalia(assets, model, u.equipment.body ? itemLook(u.equipment.body) : null, u.gender);
     const mats: THREE.Material[] = [];
     const own = (root: THREE.Object3D): THREE.Material[] => {
       const out: THREE.Material[] = [];
@@ -80,7 +81,7 @@ export function createPortraitRenderer(renderer: THREE.WebGLRenderer, assets: As
     };
     const bodyMats = own(model);
     if (isUnifiedBody(entry) && u.gender) {
-      dressUnifiedCharacter(assets, model, entry, u.gender, u.look, u.equipment.body, (piece) => { own(piece); });
+      dressUnifiedCharacter(assets, model, entry, u.gender, u.look, u.equipment.body ? itemLook(u.equipment.body) : null, (piece) => { own(piece); });
     } else {
       const paint = dressHead(assets, model, entry, u.gender, u.look, (piece) => { own(piece); });
       if (paint) {

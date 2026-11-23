@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { makeTestState, makeTestUnit, at } from './helpers';
+import { makeTestState, makeTestUnit, makeTestBuilding, at } from './helpers';
 import {
   hasTech, availableTechs, canResearch, setResearch, progressResearch, itemUnlocked, buildingUnlocked,
-  presetUnlocked, resourceMult, techDamageMult, researchRemaining, techProgress } from '../src/sim/research';
-import { TECH_LIST } from '../src/data/research';
+  presetUnlocked, resourceMult, techDamageMult, researchRemaining, techProgress, missingTechNeeds, needsResearchChoice } from '../src/sim/research';
+import { TECH_LIST, TECHS, techFor, techsOf } from '../src/data/research';
 
 describe('research', () => {
   it('lists only techs whose prerequisites are met', () => {
     const s = makeTestState();
-    const roots = TECH_LIST.filter((t) => t.requires.length === 0).map((t) => t.id);
+    s.factions.valen.techs = [];
+    const roots = TECH_LIST.filter((t) => t.requires.length === 0 && techFor('valen', t.id)).map((t) => t.id);
     expect(new Set(availableTechs(s, 'valen'))).toEqual(new Set(roots));
     s.factions.valen.techs = ['mining'];
     expect(availableTechs(s, 'valen')).toContain('masonry');
@@ -33,6 +34,7 @@ describe('research', () => {
   it('progress stays with its project on a switch; completion leaves leftovers banked', () => {
     const s = makeTestState();
     const fs = s.factions.valen;
+    fs.techs = [];
     const ev = setResearch(s, 'valen', 'mining');
     expect(fs.researching).toBe('mining');
     expect(ev.some((e) => e.type === 'log')).toBe(true);
@@ -100,13 +102,22 @@ describe('research', () => {
 
   it('answers unlock queries for items, buildings and presets', () => {
     const s = makeTestState();
+    // A house that has learned nothing fights with wood: clubs and wooden shields, no iron, no bows.
+    s.factions.valen.techs = [];
+    expect(itemUnlocked(s, 'valen', 'club')).toBe(true);
+    expect(itemUnlocked(s, 'valen', 'woodshield')).toBe(true);
+    expect(presetUnlocked(s, 'valen', 'militia')).toBe(true);
+    expect(itemUnlocked(s, 'valen', 'sword')).toBe(false);
+    expect(itemUnlocked(s, 'valen', 'bow')).toBe(false);
+    expect(presetUnlocked(s, 'valen', 'swordsman')).toBe(false);
+    s.factions.valen.techs = ['ironworking'];
     expect(itemUnlocked(s, 'valen', 'sword')).toBe(true);
     expect(itemUnlocked(s, 'valen', 'spear')).toBe(false);
     expect(presetUnlocked(s, 'valen', 'swordsman')).toBe(true);
     expect(presetUnlocked(s, 'valen', 'knight')).toBe(false);
     expect(buildingUnlocked(s, 'valen', 'farm')).toBe(true);
     expect(buildingUnlocked(s, 'valen', 'mine')).toBe(false);
-    s.factions.valen.techs = ['polearms', 'tanning', 'shieldcraft', 'mining', 'platesmithing', 'horsemanship'];
+    s.factions.valen.techs = ['polearms', 'tanning', 'ironworking', 'shieldcraft', 'mining', 'platesmithing', 'horsemanship'];
     expect(itemUnlocked(s, 'valen', 'spear')).toBe(true);
     expect(presetUnlocked(s, 'valen', 'knight')).toBe(true);
     expect(buildingUnlocked(s, 'valen', 'mine')).toBe(true);
@@ -118,6 +129,71 @@ describe('research', () => {
     expect(buildingUnlocked(s, 'valen', 'shrine', u)).toBe(true);
     expect(buildingUnlocked(s, 'valen', 'shrine')).toBe(true); // some unit of the faction knows it
     expect(buildingUnlocked(s, 'thorn', 'shrine')).toBe(false);
+  });
+
+  it('some technologies are studied in a building: a Forge, a level 2 Forge, a Mage Tower', () => {
+    const s = makeTestState();
+    const fs = s.factions.valen;
+    fs.techs = ['mining'];
+    expect(TECHS.ironworking.needs).toEqual([{ building: 'forge' }]);
+    expect(availableTechs(s, 'valen')).not.toContain('ironworking');
+    expect(canResearch(s, 'valen', 'ironworking')).toBe('Needs a Forge.');
+    // A forge still under construction does not count, nor does a rival's.
+    const rising = makeTestBuilding(s, 'forge', 'valen', at(2, 2));
+    rising.buildLeft = 2;
+    makeTestBuilding(s, 'forge', 'thorn', at(6, 6));
+    expect(canResearch(s, 'valen', 'ironworking')).toBe('Needs a Forge.');
+    rising.buildLeft = 0;
+    expect(canResearch(s, 'valen', 'ironworking')).toBeNull();
+    expect(availableTechs(s, 'valen')).toContain('ironworking');
+    // Steel needs hotter fires; the enchanted blade a tower as well.
+    fs.techs = ['mining', 'masonry', 'architecture', 'ironworking', 'crystallore', 'arcana', 'steelworking'];
+    expect(canResearch(s, 'valen', 'enchanting')).toBe('Needs a level 2 Forge and a Mage Tower.');
+    rising.level = 2;
+    expect(canResearch(s, 'valen', 'enchanting')).toBe('Needs a Mage Tower.');
+    expect(missingTechNeeds(s, 'valen', 'enchanting')).toEqual([{ building: 'magetower' }]);
+    makeTestBuilding(s, 'magetower', 'valen', at(4, 4));
+    expect(canResearch(s, 'valen', 'enchanting')).toBeNull();
+    expect(TECHS.enchanting.unlocksItems).toEqual(['runesword']);
+    // What is learned is kept: losing the tower takes nothing back.
+    fs.techs.push('enchanting');
+    for (const b of Object.values(s.buildings)) if (b.type === 'magetower') delete s.buildings[String(b.id)];
+    expect(itemUnlocked(s, 'valen', 'runesword')).toBe(true);
+    // A missing building never blocks the end of the turn: only researchable techs count as a choice.
+    fs.techs = TECH_LIST.map((t) => t.id).filter((t) => t !== 'enchanting');
+    expect(availableTechs(s, 'valen')).toEqual([]);
+    expect(needsResearchChoice(s, 'valen')).toBe(false);
+  });
+
+  it('house trees differ: the undead have Soul Harvest where the living have Crop Rotation', () => {
+    const s = makeTestState();
+    s.factions.ashen = { ...s.factions.thorn, id: 'ashen', techs: [], stats: { ...s.factions.thorn.stats } };
+    expect(techFor('ashen', 'croprotation')).toBe(false);
+    expect(techFor('ashen', 'soulharvest')).toBe(true);
+    for (const f of ['valen', 'thorn'] as const) {
+      expect(techFor(f, 'croprotation')).toBe(true);
+      expect(techFor(f, 'soulharvest')).toBe(false);
+      expect(availableTechs(s, f)).not.toContain('soulharvest');
+      expect(canResearch(s, f, 'soulharvest')).toMatch(/not for your house/);
+    }
+    expect(availableTechs(s, 'ashen')).toContain('soulharvest');
+    expect(availableTechs(s, 'ashen')).not.toContain('croprotation');
+    expect(canResearch(s, 'ashen', 'croprotation')).toMatch(/not for your house/);
+    // Same place in the tree, same price; every house's tree is the same size.
+    expect([TECHS.soulharvest.tier, TECHS.soulharvest.row, TECHS.soulharvest.cost]).toEqual([TECHS.croprotation.tier, TECHS.croprotation.row, TECHS.croprotation.cost]);
+    expect(techsOf('ashen')).toHaveLength(techsOf('valen').length);
+    expect(resourceMult(s, 'ashen', 'dark')).toBe(1);
+    s.factions.ashen.techs.push('soulharvest');
+    expect(resourceMult(s, 'ashen', 'dark')).toBe(1.5);
+  });
+
+  it('the Thornwild research a quarter slower', () => {
+    const s = makeTestState();
+    expect(resourceMult(s, 'thorn', 'research')).toBeCloseTo(0.75);
+    expect(resourceMult(s, 'valen', 'research')).toBe(1);
+    expect(resourceMult(s, 'thorn', 'wood')).toBe(1);
+    s.factions.valen.techs.push('forestry');
+    expect(resourceMult(s, 'valen', 'wood')).toBe(1.25);
   });
 
   it('computes resource and damage multipliers', () => {

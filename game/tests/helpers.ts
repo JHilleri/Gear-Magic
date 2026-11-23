@@ -3,6 +3,7 @@ import { assignAppearance } from '../src/sim/units';
 import type { Building, BuildingId, FactionId, FactionState, GameState, Hex, ItemId, Resources, TerrainId, Unit } from '../src/core/types';
 import { offsetToAxial, tileIndex } from '../src/core/hex';
 import { COMMONER_STATS, LEADER_STATS } from '../src/data/presets';
+import { ITEMS } from '../src/data/items';
 import { FACTIONS } from '../src/data/factions';
 import { zeroXp } from '../src/data/skills';
 
@@ -13,7 +14,7 @@ export function res(partial: Partial<Resources> = {}): Resources {
 function factionState(id: FactionId, n: number, isHuman: boolean): FactionState {
   return {
     id, isHuman, alive: true, resources: res({ gold: 100, honor: 100, food: 50, wood: 50, stone: 50, iron: 30, crystal: 20 }), income: res(),
-    stockpile: {}, techs: [], researching: null, researchProgress: 0, spellCooldowns: {},
+    stockpile: {}, techs: id === 'neutral' ? [] : ['ironworking', 'archery'], researching: null, researchProgress: 0, spellCooldowns: {},
     explored: new Array(n).fill(1), visible: new Array(n).fill(1), farsight: [], leaderId: null, castleId: null,
     stats: { kills: 0, lost: 0, built: 0, researched: 0, spellsCast: 0 },
   };
@@ -25,6 +26,7 @@ export function makeTestState(width = 12, height = 10, terrain: TerrainId = 'gra
   const tiles = Array.from({ length: n }, (_, i) => ({ terrain, deposit: null, elevation: 0.5, building: null, variant: i % 7 }));
   return {
     version: 1,
+    rules: 3,
     settings: { mapSize: 'small', seed: 1, playerFaction: 'valen', aiCount: 1, difficulty: 'normal' },
     width, height, tiles, units: {}, buildings: {},
     factions: { valen: factionState('valen', n, true), thorn: factionState('thorn', n, false), neutral: factionState('neutral', n, false) },
@@ -55,7 +57,7 @@ export function makeTestUnit(state: GameState, faction: FactionId, pos: Hex, opt
   };
   if (opts.base === undefined) u.hp = opts.hp ?? base.maxHp;
   for (const it of opts.items ?? []) {
-    const slot = ({ tools: 'main', sword: 'main', spear: 'main', axe: 'main', bow: 'main', staff: 'main', wand: 'main', shield: 'off', tunic: 'body', leather: 'body', plate: 'body', robe: 'body', amulet: 'trinket', ring: 'trinket', horse: 'mount' } as const)[it];
+    const slot = ITEMS[it as ItemId].slot;
     u.equipment[slot] = it;
   }
   delete (u as any).items;

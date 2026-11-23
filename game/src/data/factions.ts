@@ -7,11 +7,13 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     statMods: { dex: 1 }, rangedMult: 1.1, leaderName: 'Queen Aldra Valen', leaderGender: 'female',
     // Gold and food: the full economy (DESIGN §2).
     coin: 'gold', eats: true, upkeep: { food: 1 }, recruitCost: { gold: 15, food: 5 },
+    // Humans are born workers: the base perk of the civil trades (DESIGN §4.7).
+    innatePassives: ['industrious'],
     unitNames: ['Edric', 'Aldric', 'Tobin', 'Godwin', 'Garrick', 'Hal', 'Osric', 'Bryn', 'Cael', 'Leofric', 'Rowan', 'Brand', 'Wendel', 'Cedric', 'Aldous', 'Oswin', 'Piers', 'Jory', 'Wulfric', 'Corwin'],
     femaleUnitNames: ['Aelis', 'Edith', 'Maud', 'Isolde', 'Rowena', 'Elswyth', 'Matilda', 'Avelina', 'Aldith', 'Elinor', 'Wynne', 'Hilde', 'Sibyl', 'Cecily', 'Alys', 'Agnes', 'Beatrix', 'Margery', 'Tamsin', 'Elspeth'],
     emblem: 'emblems/valen.png',
-    startingTechs: ['tanning'],
-    researchPriority: ['tanning', 'mining', 'writing', 'polearms', 'crystallore', 'arcana', 'spell_heal', 'shieldcraft', 'croprotation', 'spell_farsight', 'masonry', 'horsemanship', 'spell_bless', 'spell_haste', 'architecture', 'platesmithing', 'guilds', 'spell_fireball', 'wandcraft', 'tactics', 'jewelcraft', 'scholarship', 'grandarchitecture', 'spell_summon', 'spell_storm'],
+    startingTechs: ['archery', 'tanning'],
+    researchPriority: ['archery', 'writing', 'mining', 'tanning', 'ironworking', 'polearms', 'crystallore', 'arcana', 'rites', 'spell_heal', 'shieldcraft', 'croprotation', 'mailsmithing', 'forestry', 'masonry', 'architecture', 'steelworking', 'horsemanship', 'spell_bless', 'spell_farsight', 'guilds', 'platesmithing', 'metallurgy', 'spell_haste', 'pyromancy', 'scholarship', 'mentorship', 'enchanting', 'spell_fireball', 'wandcraft', 'tactics', 'jewelcraft', 'grandarchitecture', 'spell_summon', 'spell_storm'],
     flavor: 'Disciplined knights and archers of the river kingdom, sworn to the Silver Crown.',
   },
   thorn: {
@@ -20,10 +22,14 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     // Food and honor: honor replaces gold, won by fighting and in the Arena (DESIGN §2).
     coin: 'honor', eats: true, upkeep: { food: 1, honor: 0.5 }, recruitCost: { honor: 15, food: 5 },
     innatePassives: ['regeneration'],
+    // Warriors, not scholars: research comes a quarter slower (DESIGN §6).
+    researchMult: 0.75,
+    // A warband from the first turn: the clans rule the early game (DESIGN §2).
+    startingUnits: ['militia', 'militia'],
     unitNames: ['Gash', 'Grakk', 'Urzog', 'Brakka', 'Throk', 'Durz', 'Dagrum', 'Skarn', 'Hrok', 'Krull', 'Narzh', 'Vorn', 'Zug', 'Brug', 'Borgo', 'Kazgar', 'Mogg', 'Taruk'],
     emblem: 'emblems/thorn.png',
     startingTechs: ['polearms'],
-    researchPriority: ['polearms', 'mining', 'tanning', 'croprotation', 'horsemanship', 'shieldcraft', 'masonry', 'crystallore', 'arcana', 'spell_fireball', 'platesmithing', 'writing', 'spell_heal', 'tactics', 'architecture', 'guilds', 'wandcraft', 'spell_storm', 'jewelcraft', 'spell_farsight', 'scholarship', 'spell_bless', 'spell_haste', 'grandarchitecture', 'spell_summon'],
+    researchPriority: ['polearms', 'mining', 'ironworking', 'tanning', 'croprotation', 'horsemanship', 'shieldcraft', 'archery', 'mailsmithing', 'masonry', 'crystallore', 'arcana', 'pyromancy', 'spell_fireball', 'writing', 'forestry', 'architecture', 'steelworking', 'platesmithing', 'rites', 'spell_heal', 'tactics', 'metallurgy', 'guilds', 'wandcraft', 'spell_storm', 'enchanting', 'jewelcraft', 'spell_farsight', 'scholarship', 'mentorship', 'spell_bless', 'spell_haste', 'grandarchitecture', 'spell_summon'],
     flavor: 'Wolf-riding warbands of the thorn forests. They value strength above all.',
   },
   ashen: {
@@ -35,7 +41,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     unitNames: ['Vesper', 'Grimwald', 'Sorrow', 'Malek', 'Ilse', 'Mortis', 'Caskel', 'Nyx', 'Revna', 'Thane', 'Ossian', 'Lethe', 'Hollow', 'Vael', 'Duskan', 'Sepulka'],
     emblem: 'emblems/ashen.png',
     startingTechs: ['crystallore'],
-    researchPriority: ['crystallore', 'writing', 'mining', 'arcana', 'spell_fireball', 'wandcraft', 'spell_heal', 'jewelcraft', 'spell_summon', 'tanning', 'polearms', 'masonry', 'spell_farsight', 'shieldcraft', 'spell_storm', 'scholarship', 'guilds', 'spell_bless', 'spell_haste', 'architecture', 'platesmithing', 'croprotation', 'horsemanship', 'tactics', 'grandarchitecture'],
+    researchPriority: ['crystallore', 'writing', 'mining', 'soulharvest', 'arcana', 'pyromancy', 'spell_fireball', 'wandcraft', 'ironworking', 'rites', 'spell_heal', 'jewelcraft', 'spell_summon', 'tanning', 'polearms', 'masonry', 'spell_farsight', 'shieldcraft', 'archery', 'spell_storm', 'scholarship', 'guilds', 'mentorship', 'architecture', 'steelworking', 'enchanting', 'mailsmithing', 'spell_bless', 'spell_haste', 'platesmithing', 'metallurgy', 'forestry', 'horsemanship', 'tactics', 'grandarchitecture'],
     flavor: 'Revenants bound by the Covenant of Ash, hungering for the living crystal.',
   },
   neutral: {
@@ -67,9 +73,12 @@ export function factionPerks(def: FactionDef, techName: (t: TechId) => string = 
   if (def.coin === 'honor') out.push('Honor instead of gold: won by fighting and in the Arena');
   if (!def.eats) out.push('Never eats: no food at all');
   out.push(`Upkeep per unit: ${upkeepText(def.upkeep)}`);
-  if (def.innatePassives?.includes('regeneration')) out.push('Every unit regenerates');
+  if (def.innatePassives?.includes('regeneration')) out.push('Every unit regenerates (opens Second Wind)');
+  if (def.innatePassives?.includes('industrious')) out.push('Every unit is Industrious: +25% work in buildings, opens the civil trades');
+  if (def.researchMult && def.researchMult !== 1) out.push(`${def.researchMult > 1 ? '+' : '−'}${Math.round(Math.abs(def.researchMult - 1) * 100)}% research`);
   if (def.unitBase) out.push('Cheap units at half strength; elites raised with dark energy');
   if (def.poisonImmune) out.push('Immune to poison');
+  if (def.startingUnits?.length) out.push(`Starts with a warband of ${def.startingUnits.length}`);
   for (const t of def.startingTechs ?? []) out.push(`Starts with ${techName(t)}`);
   return out;
 }

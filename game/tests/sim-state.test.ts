@@ -84,7 +84,10 @@ describe('createGame', () => {
       }
 
       const units = unitsOf(s, f);
-      expect(units).toHaveLength(3);
+      // Leader, builder, commoner; the Thornwild also start with a warband of two militia (DESIGN §2).
+      const band = FACTIONS[f].startingUnits ?? [];
+      expect(band).toEqual(f === 'thorn' ? ['militia', 'militia'] : []);
+      expect(units).toHaveLength(3 + band.length);
       const leader = getUnit(s, fs.leaderId!)!;
       expect(leader.isLeader).toBe(true);
       expect(leader.level).toBe(2);
@@ -95,8 +98,8 @@ describe('createGame', () => {
       expect(leader.hp).toBe(effectiveStats(s, leader).maxHp);
 
       const commoners = units.filter((u) => !u.isLeader);
-      expect(commoners.map((u) => u.equipment.main).sort()).toEqual([null, 'tools'].sort());
-      expect(new Set(units.map((u) => u.name)).size).toBe(3);
+      expect(commoners.map((u) => u.equipment.main).sort()).toEqual([null, 'tools', ...band.map(() => 'club')].sort());
+      expect(new Set(units.map((u) => u.name)).size).toBe(units.length);
       for (const u of units) {
         expect(u.mp).toBe(effectiveStats(s, u).mov);
         expect(u.acted).toBe(false);
@@ -122,13 +125,16 @@ describe('createGame', () => {
 
   it('each house starts with its signature tech: Valen can raise archers on turn 1', () => {
     const s = createGame(settings());
-    expect(s.factions.valen.techs).toEqual(['tanning']);
+    expect(s.factions.valen.techs).toEqual(['archery', 'tanning']);
     expect(s.factions.thorn.techs).toEqual(['polearms']);
     expect(s.factions.ashen.techs).toEqual(['crystallore']);
     expect(presetUnlocked(s, 'valen', 'archer')).toBe(true);
     expect(presetUnlocked(s, 'thorn', 'archer')).toBe(false);
     expect(presetUnlocked(s, 'thorn', 'spearman')).toBe(false); // spear yes, leather needs Tanning
-    expect(itemUnlocked(s, 'thorn', 'axe')).toBe(true);
+    expect(itemUnlocked(s, 'thorn', 'spear')).toBe(true);
+    // Nobody starts with iron: axes and swords wait for Ironworking, clubs do not.
+    expect(itemUnlocked(s, 'thorn', 'axe')).toBe(false);
+    expect(presetUnlocked(s, 'thorn', 'militia')).toBe(true);
     expect(buildingUnlocked(s, 'ashen', 'crystalmine')).toBe(true);
   });
 
@@ -297,5 +303,53 @@ describe('save migration: the block stat', () => {
     const r = deserialize(serialize(s));
     expect(r.units[String(u.id)].base).toEqual(COMMONER_STATS);
     expect(r.units[String(u.id)].hp).toBe(30);
+  });
+});
+
+describe('tech tree migration', () => {
+  it('a save from before the longer tree keeps what it could already make', () => {
+    const s = makeTestState();
+    s.factions.valen.techs = ['tanning', 'crystallore', 'arcana', 'spell_heal'];
+    s.factions.thorn.techs = ['polearms', 'mining', 'shieldcraft', 'platesmithing', 'spell_fireball'];
+    const raw = JSON.parse(serialize(s));
+    raw.rules = 2;
+    const r = deserialize(JSON.stringify(raw));
+    expect(r.rules).toBe(3);
+    expect(r.factions.valen.techs).toEqual(['tanning', 'crystallore', 'arcana', 'spell_heal', 'archery', 'ironworking', 'rites']);
+    expect(r.factions.thorn.techs).toEqual(['polearms', 'mining', 'shieldcraft', 'platesmithing', 'spell_fireball', 'archery', 'ironworking', 'pyromancy', 'mailsmithing', 'steelworking']);
+    expect(itemUnlocked(r, 'valen', 'sword')).toBe(true);
+    expect(itemUnlocked(r, 'valen', 'bow')).toBe(true);
+    // An undead house that had learned Crop Rotation gets Soul Harvest, which took its place.
+    const d = makeTestState();
+    d.factions.ashen = { ...d.factions.thorn, id: 'ashen', techs: ['crystallore', 'croprotation'], researching: null, stats: { ...d.factions.thorn.stats } };
+    d.turnOrder = ['valen', 'thorn', 'ashen'];
+    expect(deserialize(serialize(d)).factions.ashen.techs).toEqual(['crystallore', 'soulharvest']);
+    // Loading it again changes nothing.
+    const again = deserialize(serialize(r));
+    expect(again.factions.valen.techs).toEqual(r.factions.valen.techs);
+  });
+});
+
+describe('perk tree migration', () => {
+  it('a save from before the tree: Fortify becomes the passive (rank kept), humans gain Industrious, once', () => {
+    const s = makeTestState();
+    const u = makeTestUnit(s, 'valen', at(2, 2), { ranks: { fortify: 2 } as never, learned: [{ level: 2, option: 'active_fortify' }] });
+    (u.actives as string[]).push('fortify');
+    (u.buffs as unknown[]).push({ id: 'fortify', turns: 1, armor: 15 });
+    const orc = makeTestUnit(s, 'thorn', at(4, 2));
+    const raw = JSON.parse(serialize(s));
+    delete raw.rules;
+    const r = deserialize(JSON.stringify(raw));
+    const m = r.units[String(u.id)];
+    expect(r.rules).toBe(3);
+    expect(m.actives).toEqual([]);
+    expect(m.passives).toEqual(['fortify', 'industrious']);
+    expect(m.ranks).toEqual({ fortify: 2 });
+    expect(m.buffs).toEqual([]);
+    expect(m.learned).toEqual([{ level: 2, option: 'passive_fortify' }]);
+    expect(r.units[String(orc.id)].passives).toEqual([]);
+    // A current save is left alone.
+    const again = deserialize(serialize(s));
+    expect(again.units[String(orc.id)].passives).toEqual([]);
   });
 });

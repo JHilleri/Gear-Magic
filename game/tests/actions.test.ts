@@ -231,9 +231,12 @@ describe('attack, build, recruit, craft, equip, research, levelup', () => {
 describe('skills', () => {
   const big = () => ({ maxHp: 200, str: 4, dex: 4, int: 3, armor: 0, block: 0, mov: 5, vis: 4 });
 
-  it('Power Strike is a free buff; Fortify uses the action but keeps movement', () => {
+  it('Power Strike is a free buff; Second Wind uses the action but keeps movement', () => {
     const s = makeTestState();
-    const u = makeTestUnit(s, 'valen', at(3, 3), { actives: ['powerstrike', 'fortify'] });
+    const u = makeTestUnit(s, 'valen', at(3, 3), { actives: ['powerstrike', 'recover'] });
+    u.hp -= 20;
+    u.poisoned = true;
+    const hurt = u.hp;
     const foe = makeTestUnit(s, 'thorn', at(4, 3));
     let r = applyAction(s, { type: 'skill', unit: u.id, skill: 'powerstrike' });
     expect(r.ok).toBe(true);
@@ -242,9 +245,10 @@ describe('skills', () => {
     expect(u.acted).toBe(false);
     r = applyAction(s, { type: 'skill', unit: u.id, skill: 'powerstrike' });
     expect(r.error).toMatch(/recharging/);
-    r = applyAction(s, { type: 'skill', unit: u.id, skill: 'fortify' });
+    r = applyAction(s, { type: 'skill', unit: u.id, skill: 'recover' });
     expect(r.ok).toBe(true);
-    expect(u.buffs).toContainEqual({ id: 'fortify', turns: 1, armor: 7.5 }); // +7.5% armor at rank 1, no block
+    expect(u.hp).toBe(hurt + 8); // a weak self-heal at rank 1…
+    expect(u.poisoned).toBe(false); // …that cures poison
     expect(u.acted).toBe(true);
     expect(u.mp).toBe(u.base.mov);
     expect(validateAction(s, { type: 'attack', unit: u.id, target: foe.id, kind: 'melee' })).toMatch(/already acted/);
@@ -320,12 +324,13 @@ describe('skills', () => {
     expect(validateAction(s, { type: 'move', unit: archer.id, to: off(archer.pos, 0, -1) })).toMatch(/Attacking ended/);
   });
 
-  it('Rally still reaches a fortified ally (Fortify leaves movement), and Rally then attack stays legal', () => {
+  it('Rally still reaches an ally that caught its breath (Second Wind leaves movement), and Rally then attack stays legal', () => {
     const s = makeTestState();
     const c = at(5, 5);
     const u = makeTestUnit(s, 'valen', c, { actives: ['rally'], items: ['sword'] });
-    const guard = makeTestUnit(s, 'valen', off(c, 1), { actives: ['fortify'], mp: 1 });
-    expect(applyAction(s, { type: 'skill', unit: guard.id, skill: 'fortify' }).ok).toBe(true);
+    const guard = makeTestUnit(s, 'valen', off(c, 1), { actives: ['recover'], mp: 1 });
+    guard.hp -= 5;
+    expect(applyAction(s, { type: 'skill', unit: guard.id, skill: 'recover' }).ok).toBe(true);
     expect(applyAction(s, { type: 'skill', unit: u.id, skill: 'rally' }).ok).toBe(true);
     expect(guard.mp).toBe(3);
     expect(validateAction(s, { type: 'move', unit: guard.id, to: off(guard.pos, 0, -1) })).toBeNull();

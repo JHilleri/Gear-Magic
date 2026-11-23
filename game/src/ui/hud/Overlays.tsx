@@ -431,7 +431,7 @@ function HpDist({ dist, max, current }: { dist: number[]; max: number; current: 
 }
 
 const MOD_ICON: Record<AttackMod['id'], string> = {
-  charge: 'horse', powerstrike: 'sword', leadership: 'star', berserker: 'skull', vsMounted: 'horse', poison: 'poison', vampiric: 'heart', flank: 'melee',
+  charge: 'horse', powerstrike: 'sword', leadership: 'star', berserker: 'skull', vsMounted: 'horse', poison: 'poison', vampiric: 'heart', flank: 'melee', firemagic: 'magic',
 };
 
 function ModChips({ mods, tone }: { mods: AttackMod[] | undefined; tone: 'good' | 'bad' }) {

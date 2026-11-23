@@ -13,7 +13,8 @@ import { FACTIONS } from '../../data/factions';
 import {
   buildingCost, canAfford, computeTerritory, forgeCapacity, maxBuildingLevel, presetCost, recruitSpawnHex, upgradeCost,
 } from '../economy';
-import { buildingUnlocked, hasTech, itemUnlocked, presetUnlocked } from '../research';
+import { buildingUnlocked, hasTech, itemUnlocked, missingTechNeeds, presetUnlocked } from '../research';
+import { TECH_LIST } from '../../data/research';
 import { canBuildWith, costValue } from '../units';
 import { isOperational } from '../state';
 import { buildingOn, unitOn } from '../ruleutil';
@@ -420,6 +421,8 @@ export function planTasks(ctx: Ctx): BuildTask[] {
       if (!functional(b) || b.upgrading || b.buildLeft > 0) continue;
       if (b.level >= Math.min(BUILDINGS[b.type].maxLevel, maxLvl)) continue;
       let pr = UPGRADE_PRIORITY[b.type];
+      // A technology within reach waits on this building's level (Steelworking: a level 2 Forge).
+      if (techWaitsOn(ctx, b.type, b.level + 1)) pr = 10;
       if (!pr) continue;
       if (b.type === 'house' && FACTIONS[ctx.f].coin === 'gold' && ctx.fs.resources.gold < 60) pr = 9;
       if (b.type === 'training' && FACTIONS[ctx.f].coin === 'honor' && ctx.fs.resources.honor < 60) pr = 9;
@@ -441,6 +444,13 @@ export function planTasks(ctx: Ctx): BuildTask[] {
     }
   }
   return tasks;
+}
+
+/** Is a technology whose prerequisites are known held back by a missing `type` of at least `level`? */
+function techWaitsOn(ctx: Ctx, type: BuildingId, level: number): boolean {
+  const fs = ctx.fs;
+  return TECH_LIST.some((t) => !fs.techs.includes(t.id) && t.requires.every((r) => fs.techs.includes(r))
+    && missingTechNeeds(ctx.s, ctx.f, t.id).some((n) => n.building === type && (n.level ?? 1) === level));
 }
 
 /** Resources promised to planned construction (and a new castle when the seat is lost). */
@@ -690,7 +700,7 @@ export function adaptedComposition(ctx: Ctx): Partial<Record<Track, number>> {
 }
 
 function weaponForTrack(ctx: Ctx, track: Track, id?: number): ItemId | null {
-  if (track === 'archer') return 'bow';
+  if (track === 'archer') return itemUnlocked(ctx.s, ctx.f, 'bow') ? 'bow' : null;
   if (track === 'melee') return meleeWeaponFor(ctx, id);
   if (track === 'mage') return mageWeaponFor(ctx, id);
   return null;
@@ -918,7 +928,7 @@ export function recruitPhase(ctx: Ctx): Action | null {
           // The stocked weapon the new commoner would take up (desiredLoadout's own choice).
           const weapon = stockedWeapon(ctx, tr, s.nextId, sp);
           if (!weapon) continue;
-          const bodies = (['plate', 'leather', 'robe', 'tunic'] as ItemId[]).filter((i) => (sp[i] ?? 0) > 0);
+          const bodies = (['plate', 'mail', 'leather', 'robe', 'tunic'] as ItemId[]).filter((i) => (sp[i] ?? 0) > 0);
           v = Math.max(v, loadoutQuality([weapon, bodies[0]]) + rank(tr) + 2 - costValue(commonerCost(ctx)) * 0.12);
         }
       }

@@ -226,30 +226,37 @@ describe('main XP category fallback by kit', () => {
 });
 
 describe('worker output', () => {
-  it('bare-handed ×2, Builder\'s Tools ×2.5, both × the worker\'s efficiencies', () => {
-    expect(BARE_WORKER_MULT).toBe(2);
-    expect(WORKER_MULT).toBe(2.5);
+  it('bare-handed ×1.5, Builder\'s Tools ×2, Industrious ×1.25 a rank, all × the worker\'s efficiencies', () => {
+    expect(BARE_WORKER_MULT).toBe(1.5);
+    expect(WORKER_MULT).toBe(2);
     const s = makeTestState(14, 12);
     const farm = makeTestBuilding(s, 'farm', 'valen', at(3, 3));
     expect(buildingOutput(s, farm)).toEqual({ food: 3 });
     const w = makeTestUnit(s, 'valen', farm.pos);
-    expect(buildingOutput(s, farm).food).toBeCloseTo(3 * 2, 6);
+    expect(buildingOutput(s, farm).food).toBeCloseTo(3 * 1.5, 6);
     w.efficiency = { farming: 1.25, building: 1.25 };
-    // (Outputs keep 2 decimals: 3 × 2 × 1.25 × 1.25 = 9.375 → 9.38.)
-    expect(buildingOutput(s, farm).food).toBeCloseTo(9.38, 6);
+    // (Outputs keep 2 decimals: 3 × 1.5 × 1.25 × 1.25 = 7.03125 → 7.03.)
+    expect(buildingOutput(s, farm).food).toBeCloseTo(7.03, 6);
     // The tile panel's "worked by" line reads the same multiplier, per resource.
-    expect(workerResourceMult(w, 'food')).toBeCloseTo(2 * 1.25 * 1.25, 6);
-    expect(workerResourceMult(w, 'gold')).toBeCloseTo(2 * 1.25 * 1.09, 6); // and +3% a point of its 3 Intellect
+    expect(workerResourceMult(w, 'food')).toBeCloseTo(1.5 * 1.25 * 1.25, 6);
+    expect(workerResourceMult(w, 'gold')).toBeCloseTo(1.5 * 1.25 * 1.09, 6); // and +3% a point of its 3 Intellect
     w.equipment.main = 'tools';
+    expect(buildingOutput(s, farm).food).toBeCloseTo(9.38, 6); // 3 × 2 × 1.25 × 1.25 = 9.375
+    // Industrious (every human is born with it): ×1.25, and ×1.5 at rank 2.
+    w.passives.push('industrious');
     expect(buildingOutput(s, farm).food).toBeCloseTo(11.72, 6); // 3 × 2.5 × 1.25 × 1.25 = 11.71875
     w.efficiency = {};
+    w.ranks = { industrious: 2 };
+    expect(buildingOutput(s, farm).food).toBeCloseTo(3 * 2 * 1.5, 6);
+    w.passives = [];
+    delete w.ranks;
     w.equipment.main = 'sword';
-    expect(buildingOutput(s, farm).food).toBeCloseTo(6, 6); // any weapon works it bare-handed: 3 × 2
+    expect(buildingOutput(s, farm).food).toBeCloseTo(4.5, 6); // any weapon works it bare-handed: 3 × 1.5
     // The leader holding its castle works it (and still gives every building +10%).
     const castle = makeTestBuilding(s, 'castle', 'valen', at(8, 6));
     makeTestUnit(s, 'valen', castle.pos, { isLeader: true });
-    expect(buildingOutput(s, castle).gold).toBeCloseTo(3 * 2 * 1.15 * 1.1, 6); // the leader's 5 Intellect: +15% gold
-    expect(buildingOutput(s, farm).food).toBeCloseTo(3 * 2 * 1.1, 6);
+    expect(buildingOutput(s, castle).gold).toBeCloseTo(5.69, 6); // 3 × 1.5 × 1.15 × 1.1 = 5.6925 // the leader's 5 Intellect: +15% gold
+    expect(buildingOutput(s, farm).food).toBeCloseTo(3 * 1.5 * 1.1, 6);
   });
 
   it('a worker\'s Strength raises raw materials and honor, its Intellect research and gold (3% a point)', () => {
@@ -259,14 +266,14 @@ describe('worker output', () => {
     const lib = makeTestBuilding(s, 'library', 'valen', at(6, 6));
     const strong = makeTestUnit(s, 'valen', quarry.pos, { base: { ...COMMONER_STATS, str: 10, int: 0 } });
     const wise = makeTestUnit(s, 'valen', lib.pos, { base: { ...COMMONER_STATS, str: 0, int: 10 } });
-    expect(workerResourceMult(strong, 'stone')).toBeCloseTo(2 * 1.3, 6);
-    expect(workerResourceMult(strong, 'research')).toBeCloseTo(2, 6);
-    expect(workerResourceMult(wise, 'research')).toBeCloseTo(2 * 1.3, 6);
-    expect(workerResourceMult(wise, 'stone')).toBeCloseTo(2, 6);
-    expect(workerResourceMult(strong, 'honor')).toBeCloseTo(2 * 1.3, 6);
-    expect(workerResourceMult(strong, 'food')).toBeCloseTo(2, 6); // food and mana follow no stat
-    expect(buildingOutput(s, quarry).stone).toBeCloseTo(3 * 2 * 1.3, 6);
-    expect(buildingOutput(s, lib).research).toBeCloseTo(3 * 2 * 1.3, 6);
+    expect(workerResourceMult(strong, 'stone')).toBeCloseTo(1.5 * 1.3, 6);
+    expect(workerResourceMult(strong, 'research')).toBeCloseTo(1.5, 6);
+    expect(workerResourceMult(wise, 'research')).toBeCloseTo(1.5 * 1.3, 6);
+    expect(workerResourceMult(wise, 'stone')).toBeCloseTo(1.5, 6);
+    expect(workerResourceMult(strong, 'honor')).toBeCloseTo(1.5 * 1.3, 6);
+    expect(workerResourceMult(strong, 'food')).toBeCloseTo(1.5, 6); // food and mana follow no stat
+    expect(buildingOutput(s, quarry).stone).toBeCloseTo(3 * 1.5 * 1.3, 6);
+    expect(buildingOutput(s, lib).research).toBeCloseTo(3 * 1.5 * 1.3, 6);
   });
 });
 

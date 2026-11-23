@@ -253,6 +253,61 @@
   "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
  },
  {
+  "id": "club",
+  "cat": "icons_items",
+  "alpha": false,
+  "seed": 91409,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a rough knotted hardwood club with a leather-wrapped grip, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark charcoal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "woodshield",
+  "cat": "icons_items",
+  "alpha": false,
+  "seed": 81290,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a round wooden plank shield with a rawhide rim and a small iron boss, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark charcoal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "mail",
+  "cat": "icons_items",
+  "alpha": false,
+  "seed": 29739,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a riveted iron chain mail shirt, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark charcoal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "steelsword",
+  "cat": "icons_items",
+  "alpha": false,
+  "seed": 78136,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a gleaming polished steel longsword with a dark steel crossguard and a blue leather grip, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark charcoal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "runesword",
+  "cat": "icons_items",
+  "alpha": false,
+  "seed": 4374,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of an enchanted longsword whose blade is engraved with glowing blue runes, wreathed in faint blue light, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark charcoal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
   "id": "castle",
   "cat": "icons_buildings",
   "alpha": false,
@@ -847,6 +902,72 @@
   "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
  },
  {
+  "id": "industrious",
+  "cat": "icons_skills",
+  "alpha": false,
+  "seed": 96289,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a sturdy leather work glove gripping a wooden mallet, with a golden gear behind it, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark deep purple radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "firemagic",
+  "cat": "icons_skills",
+  "alpha": false,
+  "seed": 26739,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of an open hand holding a swirling orange flame with glowing ember runes, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark deep purple radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "whitemagic",
+  "cat": "icons_skills",
+  "alpha": false,
+  "seed": 32640,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a radiant white and gold sun sigil with a small white dove feather, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark deep purple radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "healaura",
+  "cat": "icons_skills",
+  "alpha": false,
+  "seed": 22086,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a glowing green and gold ring of light with small floating healing leaves around a soft heart, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark deep purple radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "whirlwind",
+  "cat": "icons_skills",
+  "alpha": false,
+  "seed": 74037,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a spinning sword leaving a circular silver slash trail, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark deep purple radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "recover",
+  "cat": "icons_skills",
+  "alpha": false,
+  "seed": 75754,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a red heart being mended, wrapped in a white bandage with a rising green spark, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark deep purple radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
   "id": "mining",
   "cat": "icons_techs",
   "alpha": false,
@@ -1042,6 +1163,127 @@
   "h": 1024,
   "steps": 22,
   "prompt": "A painted fantasy RPG inventory icon of a jeweler's loupe and gems, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "mentorship",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 12674,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a glowing golden scroll tied with a red ribbon resting on two stacked leather books beside a lit candle, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "soulharvest",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 78805,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a grim scythe with a wisp of violet ghostly soul energy swirling around its blade, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "forestry",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 59367,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a felling axe sunk in a tree stump beside a green sapling, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "metallurgy",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 64661,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a crucible pouring glowing molten iron into an ingot mold, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "archery",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 81707,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a longbow and a quiver of arrows beside a straw archery target, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "ironworking",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 30883,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a glowing red-hot iron sword blade held by tongs on an anvil, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "mailsmithing",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 54532,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of pliers linking iron rings into a sheet of chain mail, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "steelworking",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 37710,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a bright steel ingot glowing white in a blazing forge with bellows, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "enchanting",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 2877,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a steel sword hovering above a rune circle, struck by a beam of blue arcane light, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "pyromancy",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 46583,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of an open spellbook with a pillar of orange flame rising from its pages, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
+  "id": "rites",
+  "cat": "icons_techs",
+  "alpha": false,
+  "seed": 67699,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a golden chalice radiating white holy light, with a lit candle beside it, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark dark teal radial vignette background, digital painting, crisp details, no text, no border",
   "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
  },
  {
