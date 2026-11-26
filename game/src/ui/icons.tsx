@@ -165,7 +165,7 @@ function symbolFor(cat: string, name: string): Sym | null {
     croprotation: 'farm', architecture: 'upgrade', grandarchitecture: 'castle', guilds: 'gold', scholarship: 'library',
     writing: 'research', tanning: 'leather', polearms: 'spear', shieldcraft: 'shield', platesmithing: 'plate',
     mentorship: 'star', soulharvest: 'skull', archery: 'ranged', ironworking: 'sword', mailsmithing: 'plate', steelworking: 'sword', enchanting: 'magic', pyromancy: 'magic', rites: 'star',
-    forestry: 'lumber', metallurgy: 'iron', club: 'melee', woodshield: 'shield', mail: 'plate', steelsword: 'sword', runesword: 'sword',
+    forestry: 'lumber', metallurgy: 'iron', stonetools: 'tools', club: 'melee', woodshield: 'shield', mail: 'plate', steelsword: 'sword', runesword: 'sword',
     horsemanship: 'horse', tactics: 'training', crystallore: 'crystal', arcana: 'magetower', wandcraft: 'wand', jewelcraft: 'ring',
   };
   if (cat === 'spells' && name === 'heal') return SYMBOLS.heart;

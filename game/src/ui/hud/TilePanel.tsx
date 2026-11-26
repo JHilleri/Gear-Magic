@@ -1,4 +1,5 @@
 // Right panel: the selected hex — terrain, defense, deposit, building, production and site actions.
+import { ITEMS } from '../../data/items';
 import type { Building, FactionId, GameState, Hex, ResourceId } from '../../core/types';
 import { tileIndex } from '../../core/hex';
 import { BUILDING_LIST, BUILDINGS } from '../../data/buildings';
@@ -67,13 +68,14 @@ function WorkerLine({ s, b, own }: { s: GameState; b: Building; own: boolean }) 
   const w = safe(() => workerOf(s, b), null);
   if (!w) {
     return own ? (
-      <div class="tp-note t-dim" {...tip(`Any of your units (not a creature) standing on a finished building that produces something works it. Builder's Tools work it better, a worker's efficiencies add on top, and it earns ${WORK_XP} XP each turn it does not act.`)}>
+      <div class="tp-note t-dim" {...tip(`Any of your units (not a creature) standing on a finished building that produces something works it. Tools work it better, a worker's efficiencies add on top, and it earns ${WORK_XP} XP each turn it does not act.`)}>
         <Sym name="hammer" />
-        <span>{workedOnly(b.type, b.owner) ? 'Nobody works it, so it yields nothing: a unit here makes it' : 'Nobody works it: a unit here adds'} {fmtMult(BARE_WORKER_MULT)} ({fmtMult(WORKER_MULT)} with Builder's Tools).</span>
+        <span>{workedOnly(b.type, b.owner) ? 'Nobody works it, so it yields nothing: a unit here makes it' : 'Nobody works it: a unit here adds'} {fmtMult(BARE_WORKER_MULT)} ({fmtMult(ITEMS.stonetools.workMult ?? WORKER_MULT)} with Stone Tools, {fmtMult(WORKER_MULT)} with Iron Tools).</span>
       </div>
     ) : null;
   }
   const tools = safe(() => canBuildWith(w), false);
+  const toolName = w.equipment.main ? ITEMS[w.equipment.main].name : 'tools';
   const base = safe(() => workerMult(w), BARE_WORKER_MULT);
   // With efficiencies the multiplier can differ per resource (a castle: gold, food, research).
   const yields = safe(() => baseOutput(b.type, b.owner), BUILDINGS[b.type].output);
@@ -83,9 +85,9 @@ function WorkerLine({ s, b, own }: { s: GameState; b: Building; own: boolean }) 
   const hi = Math.max(...totals);
   const withEff = hi > base + 1e-9;
   return (
-    <div class="tp-note tp-worker" {...tip(`${w.name} stands here and works it: ${fmtMult(base)} ${tools ? "with Builder's Tools" : `bare-handed (${fmtMult(WORKER_MULT * industryOf(w))} with Builder's Tools)`}${withEff ? `, times its work efficiencies: ${lo === hi ? fmtMult(hi) : `${fmtMult(lo)}–${fmtMult(hi)}`} in all` : ''}. It earns ${WORK_XP} XP each turn it does not act.`)}>
+    <div class="tp-note tp-worker" {...tip(`${w.name} stands here and works it: ${fmtMult(base)} ${tools ? `with ${toolName}` : `bare-handed (${fmtMult(WORKER_MULT * industryOf(w))} with Iron Tools)`}${withEff ? `, times its work efficiencies: ${lo === hi ? fmtMult(hi) : `${fmtMult(lo)}–${fmtMult(hi)}`} in all` : ''}. It earns ${WORK_XP} XP each turn it does not act.`)}>
       <Sym name="hammer" />
-      <span>Worked by <b>{w.name}</b>: {fmtMult(base)} {tools ? "with Builder's Tools" : 'bare-handed'}
+      <span>Worked by <b>{w.name}</b>: {fmtMult(base)} {tools ? `with ${toolName}` : 'bare-handed'}
         {withEff && <span class="t-good"> ({lo === hi ? fmtMult(hi) : `up to ${fmtMult(hi)}`} with its efficiencies)</span>}</span>
     </div>
   );
@@ -111,7 +113,7 @@ function BuildingSection({ s, b, visible }: { s: GameState; b: Building; visible
   const out = complete && b.owner && visible ? safe(() => buildingOutput(s, b), def.output) : {};
   const maxLvl = b.owner ? safe(() => maxBuildingLevel(s, b.owner!), 1) : 1;
   const worker = visible ? unitAtHex(s, b.pos) : undefined;
-  // Builder's Tools work any site; the leader raises its own castle without them (sim progressConstruction).
+  // tools work any site; the leader raises its own castle without them (sim progressConstruction).
   const hasBuilder = !!worker && worker.faction === b.owner && !worker.monster
     && (safe(() => canBuildWith(worker), false) || (worker.isLeader && b.type === 'castle' && !b.upgrading));
   const myTurn = isMyTurn(s, ui);
@@ -135,7 +137,7 @@ function BuildingSection({ s, b, visible }: { s: GameState; b: Building; visible
         <div class="tp-construction">
           <div class="tp-row-label">{b.upgrading ? `Upgrading to level ${b.level + 1}` : 'Under construction'}</div>
           <Bar kind="build" value={total - b.buildLeft} max={total} label={`${fmt(total - b.buildLeft)} / ${fmt(total)}`}
-            tipContent={`${fmt(b.buildLeft)} build points left. A unit with Builder's Tools standing here adds points at the end of each turn${b.type === 'castle' && !b.upgrading ? ' (your leader can raise a castle without tools)' : ''}.`} />
+            tipContent={`${fmt(b.buildLeft)} build points left. A unit with tools standing here adds points at the end of each turn${b.type === 'castle' && !b.upgrading ? ' (your leader can raise a castle without tools)' : ''}.`} />
           {own && visible && !hasBuilder && <div class="tp-note t-warn"><Sym name="hammer" /> Needs a builder standing on it to progress.</div>}
         </div>
       )}
@@ -175,7 +177,7 @@ function BuildingSection({ s, b, visible }: { s: GameState; b: Building; visible
           <div class="tp-note t-dim">
             {maxLvl <= b.level
               ? `Requires research: ${TECH_LIST.find((t) => (t.bonus?.maxBuildingLevel ?? 0) > b.level)?.name ?? 'Architecture'}`
-              : "A unit with Builder's Tools standing here can start the upgrade."}
+              : "A unit with tools standing here can start the upgrade."}
           </div>
         </div>
       )}

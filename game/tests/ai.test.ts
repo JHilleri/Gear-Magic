@@ -1,6 +1,7 @@
 // AI tests: focused decisions on hand-built states, then full AI-vs-AI games through the public
 // action API driven exactly like the controller (createAiMemory → aiNextAction/applyAction until
 // null → endTurn). Set AI_DEBUG=1 to print a per-10-rounds trace of every full game.
+import { ITEMS } from '../src/data/items';
 import { describe, expect, it } from 'vitest';
 import type { Action, FactionId, GameEvent, GameSettings, GameState, Unit } from '../src/core/types';
 import { hexDistance, hexEq, tileIndex } from '../src/core/hex';
@@ -228,7 +229,7 @@ describe('AI decisions', () => {
     const s = aiState();
     s.factions.thorn.techs = [];
     s.factions.thorn.researching = 'writing';
-    s.factions.thorn.stockpile = { club: 1, sword: 1, bow: 1 };
+    s.factions.thorn.stockpile = { club: 1 };
     makeTestBuilding(s, 'castle', 'thorn', at(3, 3));
     const forge = makeTestBuilding(s, 'forge', 'thorn', at(6, 6));
     makeTestUnit(s, 'thorn', at(3, 3), { isLeader: true, items: ['sword'] });
@@ -643,14 +644,14 @@ function summarize(s: GameState): Record<string, FactionSummary> {
       alive: fs.alive, units: units.length,
       buildings: Object.values(s.buildings).filter((b) => b.owner === f).length,
       techs: fs.techs.length, kills: fs.stats.kills, lost: fs.stats.lost, built: fs.stats.built,
-      armed: units.filter((u) => u.equipment.main && u.equipment.main !== 'tools').length,
+      armed: units.filter((u) => u.equipment.main && u.equipment.main !== 'tools' && u.equipment.main !== 'stonetools').length,
       spells: fs.stats.spellsCast, maxLevel: units.reduce((m, u) => Math.max(m, u.level), 0),
     };
   }
   return res;
 }
 
-const isArmedUnit = (u: Unit) => !!u.equipment.main && u.equipment.main !== 'tools';
+const isArmedUnit = (u: Unit) => !!u.equipment.main && !ITEMS[u.equipment.main].canBuild;
 
 /** One whole game with every faction AI-controlled, driven like game/controller.ts. */
 function playAiGame(settings: GameSettings, maxRounds = 200): GameSummary {
@@ -844,7 +845,7 @@ function playSeeded(settings: GameSettings, rounds: number, humanAi: boolean): R
             const b = buildingOn(s, u.pos);
             return !(b && workerOf(s, b) === u);
           }).length,
-          builders: us.filter((u) => !u.isLeader && u.equipment.main === 'tools').length,
+          builders: us.filter((u) => !u.isLeader && (u.equipment.main === 'tools' || u.equipment.main === 'stonetools')).length,
           manaFull: s.factions[g].resources.mana >= manaCap(s, g) * 0.95,
         };
       }

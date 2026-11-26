@@ -309,7 +309,7 @@ function playTurn(s: GameState, rnd: () => number): GameEvent[] {
     if (eq.length && rnd() < 0.8) act({ type: 'equip', unit: u.id, item: eq[Math.floor(rnd() * eq.length)].item });
     if (under && under.owner === f && rnd() < 0.5) act({ type: 'upgrade', unit: u.id });
     // Builders keep working their site.
-    if (under && under.owner === f && under.buildLeft > 0 && u.equipment.main === 'tools') continue;
+    if (under && under.owner === f && under.buildLeft > 0 && (u.equipment.main === 'tools' || u.equipment.main === 'stonetools')) continue;
     for (const sk of u.actives) {
       if (ACTIVES[sk].cooldown === 0 || rnd() < 0.5) continue;
       const tg = skillTargets(s, u, sk);

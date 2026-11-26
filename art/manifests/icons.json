@@ -99,6 +99,17 @@
   "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
  },
  {
+  "id": "stonetools",
+  "cat": "icons_items",
+  "alpha": false,
+  "seed": 60154,
+  "w": 1024,
+  "h": 1024,
+  "steps": 22,
+  "prompt": "A painted fantasy RPG inventory icon of a single primitive stone hammer, a rough grey stone head lashed with leather cord to a short wooden handle, single centered object filling most of the frame, bold clean silhouette, rich saturated colors, soft rim light, dark charcoal radial vignette background, digital painting, crisp details, no text, no border",
+  "negative": "text, letters, watermark, frame, border, multiple objects, photo, blurry"
+ },
+ {
   "id": "sword",
   "cat": "icons_items",
   "alpha": false,

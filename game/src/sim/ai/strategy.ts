@@ -246,9 +246,9 @@ function computeStrategy(ctx: Ctx): Strategy {
   const stockLeft: Partial<Record<Track, number>> = {};
   for (const [item, n] of Object.entries(fs.stockpile)) {
     const it = ITEMS[item as keyof typeof ITEMS];
-    if (!it || it.slot !== 'main' || (n ?? 0) <= 0 || !itemUnlocked(s, f, it.id)) continue;
+    if (!it || it.slot !== 'main' || (n ?? 0) <= 0) continue;
     stockTracks.add(trackOfItem(it.id));
-    if (it.id !== 'tools') stockLeft[trackOfItem(it.id)] = (stockLeft[trackOfItem(it.id)] ?? 0) + (n ?? 0);
+    if (!it.canBuild) stockLeft[trackOfItem(it.id)] = (stockLeft[trackOfItem(it.id)] ?? 0) + (n ?? 0);
   }
   let total = (counts.melee ?? 0) + (counts.archer ?? 0) + (counts.mage ?? 0);
   // Builder's Tools waiting in the stockpile while builders are short: the unarmed commoner

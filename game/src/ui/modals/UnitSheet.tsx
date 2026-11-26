@@ -123,7 +123,7 @@ function Hero({ s, u, own, stats }: { s: GameState; u: Unit; own: boolean; stats
             // What it would bring to a building: lit while it works one, dimmed as a potential.
             <span class={cls('us-fact', works ? 'us-fact-on' : 'us-fact-dim')} {...tip(<TipCard title={works ? `Working the ${hereDef!.name}` : 'As a worker'}
               sub={works ? 'Its multiplier on that building\'s output' : 'Not working any building now'}>
-              {workerBonusText(safe(() => canBuildWith(u), false))} Its work efficiencies multiply the output too.
+              {workerBonusText(safe(() => canBuildWith(u), false) ? u.equipment.main ?? null : null)} Its work efficiencies multiply the output too.
               {!works && ' It works a building by standing on one of yours that produces something.'}</TipCard>)}>
               <Sym name="hammer" /><small>{works ? 'Working' : 'As worker'}</small><b>{fmtMult(safe(() => workerMult(u), BARE_WORKER_MULT))}</b>
             </span>

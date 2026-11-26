@@ -172,7 +172,7 @@ export function canBuildAt(state: GameState, unit: Unit, building: BuildingId): 
   // move the castle"). A house without a seat may found it wherever its leader stands.
   const leaderCastle = building === 'castle' && unit.isLeader;
   const founding = leaderCastle && !castleOf(state, f);
-  if (!leaderCastle && !canBuildWith(unit)) return "Requires Builder's Tools";
+  if (!leaderCastle && !canBuildWith(unit)) return "Requires tools";
   if (unit.acted) return 'This unit has already acted this turn';
   if (!buildingUnlocked(state, f, building, unit)) {
     if (def.unlockSkill) return `Requires a unit with the ${def.unlockSkill === 'masonry' ? 'Masonry' : 'Devotion'} skill`;
@@ -284,7 +284,7 @@ export function canUpgrade(state: GameState, unit: Unit): string | null {
   const f = unit.faction;
   const fs = state.factions[f];
   if (!fs || !fs.alive || unit.monster) return 'This unit cannot build';
-  if (!canBuildWith(unit)) return "Requires Builder's Tools";
+  if (!canBuildWith(unit)) return "Requires tools";
   if (unit.acted) return 'This unit has already acted this turn';
   const b = buildingOn(state, unit.pos);
   if (!b) return 'No building here';
@@ -387,7 +387,9 @@ export function workerOf(state: GameState, b: Building): Unit | null {
 
 /** Output multiplier `worker` brings to the building it works (before its efficiencies). */
 export function workerMult(worker: Unit): number {
-  return (canBuildWith(worker) ? WORKER_MULT : BARE_WORKER_MULT) * industryOf(worker);
+  const m = worker.equipment.main;
+  const tool = canBuildWith(worker) && m ? ITEMS[m].workMult ?? WORKER_MULT : BARE_WORKER_MULT;
+  return tool * industryOf(worker);
 }
 
 /** The Industrious perk's multiplier on a unit's work (1 without it; every human is born with rank 1). */

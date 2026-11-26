@@ -300,11 +300,12 @@ describe('equip / unequip', () => {
     expect(canEquip(s, u, 'sword')).toBeNull(); // upgrading buildings keep working
   });
 
-  it('requires stock, research and a free hand', () => {
+  it('requires stock and a free hand, but not the research to forge the item', () => {
     const { s, u } = armoryState();
     expect(canEquip(s, u, 'axe')).toMatch(/stockpile/i);
     s.factions.valen.stockpile.staff = 1;
-    expect(canEquip(s, u, 'staff')).toMatch(/Arcana/);
+    expect(s.factions.valen.techs).not.toContain('arcana');
+    expect(canEquip(s, u, 'staff')).toBeNull();   // a staff in the stockpile can be wielded: research gates forging only
     u.equipment.main = 'bow';
     expect(canEquip(s, u, 'shield')).toMatch(/two-handed/i);
     const m = createUnit(s, { faction: 'valen', pos: at(3, 3), monster: 'elemental' });

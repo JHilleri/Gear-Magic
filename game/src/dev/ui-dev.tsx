@@ -1,5 +1,6 @@
 // UI workbench (dev/ui.html, port 5193): a mock GameStore around a real GameState, a flat 2D
 // hex view standing in for the 3D renderer, and a dev bar to open every screen and modal.
+import { ITEMS } from '../data/items';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type {
@@ -68,12 +69,12 @@ function devScene(seed: number): GameState {
   const libHex = freeAround(s, castle.pos, open);
   if (libHex) {
     addBuilding(s, 'library', 'valen', libHex, { buildLeft: 1.4 });
-    const builder = Object.values(s.units).find((u) => u.faction === 'valen' && u.equipment.main === 'tools');
+    const builder = Object.values(s.units).find((u) => u.faction === 'valen' && !!u.equipment.main && !!ITEMS[u.equipment.main].canBuild);
     if (builder) builder.pos = libHex;
   }
 
   // An archer with a pending level-up.
-  const commoner = Object.values(s.units).find((u) => u.faction === 'valen' && !u.isLeader && u.equipment.main !== 'tools');
+  const commoner = Object.values(s.units).find((u) => u.faction === 'valen' && !u.isLeader && !(u.equipment.main && ITEMS[u.equipment.main].canBuild));
   if (commoner) {
     commoner.equipment.main = 'bow';
     commoner.equipment.body = 'leather';
@@ -428,7 +429,7 @@ function DevBar({ store }: { store: MockStore }) {
         {btn('game', () => store.newGame({ mapSize: 'small', seed: 7, playerFaction: 'valen', aiCount: 2, difficulty: 'normal' }))}
         {modals.map((m) => btn(m!, () => {
           if (m === 'equip' || m === 'build') {
-            const u = m === 'build' ? firstOwn((x) => x.equipment.main === 'tools') : firstOwn((x) => x.isLeader);
+            const u = m === 'build' ? firstOwn((x) => !!x.equipment.main && !!ITEMS[x.equipment.main].canBuild) : firstOwn((x) => x.isLeader);
             store.openModal(m, { unit: u?.id });
           } else store.openModal(m);
         }))}

@@ -19,7 +19,7 @@ export type BuildingId =
   | 'castle' | 'house' | 'farm' | 'lumber' | 'quarry' | 'forge' | 'training'
   | 'mine' | 'crystalmine' | 'library' | 'magetower' | 'wall' | 'watchtower' | 'shrine';
 export type ItemId =
-  | 'tools' | 'sword' | 'spear' | 'axe' | 'bow' | 'staff' | 'wand' | 'shield'
+  | 'tools' | 'stonetools' | 'sword' | 'spear' | 'axe' | 'bow' | 'staff' | 'wand' | 'shield'
   | 'tunic' | 'leather' | 'plate' | 'robe' | 'amulet' | 'ring' | 'horse'
   | 'club' | 'woodshield' | 'mail' | 'steelsword' | 'runesword';
 export type EquipSlot = 'main' | 'off' | 'body' | 'trinket' | 'mount';
@@ -128,6 +128,8 @@ export interface ItemDef {
   regen?: number;
   magicDamageMult?: number;  // e.g. ring 1.15
   canBuild?: boolean;        // tools
+  /** Output multiplier of a building worked with this in hand (tools; default: the iron tools' ×2). */
+  workMult?: number;
   mount?: boolean;           // horse
   body?: BodyVariant;        // visual body variant this armor selects
   /** Equipment tier within its slot and kind: 0 wood, 1 iron (default), 2 steel, 3 enchanted. */

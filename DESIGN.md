@@ -33,7 +33,7 @@ is its code form; `game/src/data/*` holds the balance numbers.
 
 The human player picks a faction in the main menu (default Valen) and the number of AI
 opponents (1–2; default 2). Each faction starts with: Leader (lv 2) + 2 Commoners (one
-with Builder's Tools), a Castle on the start hex, 1 Farm (not the undead, who never eat), 1 House, and resources
+with Stone Tools), a Castle on the start hex, 1 Farm (not the undead, who never eat), 1 House, and resources
 `gold 60, food 30, wood 40, stone 25, iron 12, crystal 0, mana 0` — enough iron for a forge
 and a couple of builders before the first Iron Mine. Each house also starts
 knowing its signature techs (`startingTechs`): Valen Archery and Tanning (archers from turn 1),
@@ -147,9 +147,12 @@ orcs their +5 HP, and its recorded +Max HP and +Armor picks are brought to the c
 `mount`. A bow uses `main` and blocks `off` (two-handed).
 
 ### 4.3 Items (`data/items.ts`)
+Research gates **forging** an item, not wielding it: anything in the stockpile can be equipped (`canEquip`), so a leader can put its starting Iron Sword back on before Ironworking.
+
 | id | slot | effect | cost | unlock |
 |---|---|---|---|---|
-| `tools` Builder's Tools | main | can build/upgrade; ×2 output of the building it works (×1.5 bare-handed), ×1.25 more with Industrious; melee 4×2 | 5 wood 2 iron | start |
+| `stonetools` Stone Tools | main | can build/upgrade; ×1.75 output of the building it works (×1.5 bare-handed), ×1.25 more with Industrious; melee 3×2 (tier 0; the Builder preset's tool, so early building needs no iron) | 4 wood 2 stone | start |
+| `tools` Iron Tools | main | as Stone Tools but ×2 output (`ItemDef.workMult`); melee 4×2 | 5 wood 2 iron | start |
 | `club` Wooden Club | main | melee 5×2 (tier 0: wood) | 6 wood | start |
 | `sword` Iron Sword | main | melee 7×3 blade | 4 wood 6 iron | Ironworking |
 | `steelsword` Steel Sword | main | melee 9×3 (tier 2) | 4 wood 10 iron 2 stone | Steelworking |
@@ -238,7 +241,7 @@ Seven XP categories (`XP_CATEGORIES` in `data/skills.ts`), so a unit's trade sha
 |---|---|---|
 | `melee` | Melee | melee attacks and parries (2 + hits), melee kills, Training Ground drill (+5/+8/+10) for a unit whose main weapon is not ranged |
 | `ranged` | Ranged | ranged attacks and return fire, ranged kills, Volley, Training Ground drill for a unit with a bow |
-| `building` | Building | construction and upgrades with Builder's Tools (+5 per turn), the leader raising its castle |
+| `building` | Building | construction and upgrades with tools (+5 per turn), the leader raising its castle |
 | `civic` | Civic | working a building (+5 per turn without acting; §5), the castle included for anyone but the leader, the smith on a forge (+2 per item crafted) |
 | `explore` | Exploration | +1 per 3 new hexes revealed, ruins +12 |
 | `leader` | Leadership | leader only: +2 per unit recruited, +1 per allied kill within 3 hexes, working its own castle (+5) |
@@ -494,7 +497,7 @@ Production per level is `base × (1 + 0.5 × (level − 1))`. **Working a buildi
 any own unit (not a monster or summon) standing on an own functional building with some output
 (castle, house, farm, lumber camp, quarry, mines, library, mage tower, watchtower, shrine — an
 upgrade in progress keeps working at the current level) is its worker and multiplies the output
-by `WORKER_MULT 2` with Builder's Tools, `BARE_WORKER_MULT 1.5` bare-handed, × `industriousMult` 1.25 per rank of Industrious (humans: rank 1 from birth, so ×2.5 / ×1.875) (any other weapon
+by `WORKER_MULT 2` with Iron Tools (1.75 with Stone Tools), `BARE_WORKER_MULT 1.5` bare-handed, × `industriousMult` 1.25 per rank of Industrious (humans: rank 1 from birth, so ×2.5 / ×1.875) (any other weapon
 too), times its `building` and resource efficiencies (each efficiency pick is +25% of the whole
 output). A worker earns 5 XP (`WORK_XP`) per turn it did not act (a unit recruited or summoned that turn has
 not worked yet): on the castle `leader` for the leader and `civic` for anyone else (fresh recruits

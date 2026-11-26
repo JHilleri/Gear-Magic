@@ -79,7 +79,7 @@ describe('building rules', () => {
     const { s } = base();
     const h = step(C, 1, 0);
     const u = makeTestUnit(s, 'valen', h);
-    expect(canBuildAt(s, u, 'farm')).toMatch(/Tools/);
+    expect(canBuildAt(s, u, 'farm')).toMatch(/tools/i);
     u.equipment.main = 'tools';
     expect(canBuildAt(s, u, 'farm')).toBeNull();
     u.acted = true;
@@ -212,7 +212,7 @@ describe('building rules', () => {
     const s = makeTestState(14, 12);
     const leader = makeTestUnit(s, 'valen', at(10, 8), { isLeader: true });
     expect(canBuildAt(s, leader, 'castle')).toBeNull();
-    expect(canBuildAt(s, leader, 'farm')).toMatch(/Tools/);
+    expect(canBuildAt(s, leader, 'farm')).toMatch(/tools/i);
     startBuilding(s, leader, 'castle');
     expect(s.factions.valen.castleId).not.toBeNull();
     // Once a seat exists (even under construction) the leader may still move it — without
@@ -333,7 +333,10 @@ describe('production', () => {
     expect(buildingOutput(s, farm)).toEqual({ food: 4.5 });
     farm.level = 1;
     const w = makeTestUnit(s, 'valen', h, { items: ['tools'] });
-    expect(buildingOutput(s, farm)).toEqual({ food: 6 }); // 3 × 2 (worked with Builder's Tools)
+    expect(buildingOutput(s, farm)).toEqual({ food: 6 }); // 3 × 2 (worked with Iron Tools)
+    w.equipment.main = 'stonetools';
+    expect(buildingOutput(s, farm)).toEqual({ food: 5.25 }); // 3 × 1.75 (Stone Tools)
+    w.equipment.main = 'tools';
     w.passives.push('industrious'); // as every human is born: ×1.25
     expect(buildingOutput(s, farm)).toEqual({ food: 7.5 });
     w.efficiency.farming = 1.25;

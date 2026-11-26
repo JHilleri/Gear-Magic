@@ -30,7 +30,7 @@ export function BuildModal() {
   const f = viewerOf(s);
   const u = unitById(s, selectedUnitId(s, store.ui));
   if (!u || u.faction !== f) {
-    return <Modal size="sm" title="Build" onClose={() => store.closeModal()}><div class="empty-note">Select your leader or one of your units carrying Builder's Tools.</div></Modal>;
+    return <Modal size="sm" title="Build" onClose={() => store.closeModal()}><div class="empty-note">Select your leader or one of your units carrying tools.</div></Modal>;
   }
   const fs = s.factions[f];
   const tile = tileAt(s, u.pos);

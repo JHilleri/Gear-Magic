@@ -144,7 +144,7 @@ res = {
 for k, v in res.items():
     icons.append(icon("icons_resources", k, v, "deep brown"))
 itm = {
-    "tools": "a builder's hammer crossed with a hand saw", "sword": "an iron longsword with a bronze crossguard",
+    "tools": "a builder's hammer crossed with a hand saw", "stonetools": "a single primitive stone hammer, a rough grey stone head lashed with leather cord to a short wooden handle", "sword": "an iron longsword with a bronze crossguard",
     "spear": "a spear with a leaf-shaped steel head and a blue tassel", "axe": "a single-bladed iron war axe",
     "bow": "a wooden recurve longbow with an arrow", "staff": "a twisted wooden wizard staff topped with a glowing blue crystal",
     "wand": "a carved white magic wand with a violet crystal tip", "shield": "a royal blue kite shield with a gold border",

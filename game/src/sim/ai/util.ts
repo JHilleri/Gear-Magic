@@ -3,6 +3,7 @@ import type { Action, AttackKind, Building, CombatForecast, FactionId, GameState
 import { DIRS, hexDistance, inBounds, indexToHex, tileIndex } from '../../core/hex';
 import { TERRAIN } from '../../data/terrain';
 import { FACTIONS } from '../../data/factions';
+import { ITEMS } from '../../data/items';
 import { validateAction } from '../actions';
 import { reachable } from '../pathfinding';
 import { forecastFrom, oppositeHex } from '../combat';
@@ -323,7 +324,7 @@ export function powerOf(s: GameState, u: Unit): number {
 export function isArmed(u: Unit): boolean {
   if (u.monster) return true;
   const m = u.equipment.main;
-  return !!m && m !== 'tools';
+  return !!m && !ITEMS[m]?.canBuild;
 }
 
 export function median(xs: number[]): number {

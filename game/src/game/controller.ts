@@ -102,7 +102,7 @@ function strikeTiming(l: UnitLook | undefined, kind: 'melee' | 'ranged' | 'magic
   }
   if (kind === 'melee') {
     const thrust = l?.main === 'spear' || l?.main === 'staff';
-    const punch = !l?.main || l.main === 'tools' || l.main === 'wand' || l.main === 'bow';
+    const punch = !l?.main || l.main === 'tools' || l.main === 'stonetools' || l.main === 'wand' || l.main === 'bow';
     const dur = l?.mounted ? 1.0 : punch ? 0.75 : thrust ? 0.9 : 1.0;
     const imp = l?.mounted ? 0.46 : thrust || punch ? 0.42 : 0.46;
     return { impact: dur * imp, total: dur * imp + dur * (1 - imp) * 0.6, release: 0 };
@@ -2678,7 +2678,7 @@ class Controller implements GameController {
         if (a === 'close') { this.closeModal(); return; }
         if (a === 'none') return;
         const u = this.selectedOwnUnit();
-        if (!u) { this.warn("Select your leader or a unit with Builder's Tools to build.", MODAL_HINT); return; }
+        if (!u) { this.warn("Select your leader or a unit with tools to build.", MODAL_HINT); return; }
         this.openModal('build', { unit: u.id });
         return;
       }

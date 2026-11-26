@@ -285,8 +285,8 @@ export function runNeutralTurn(state: GameState): GameEvent[] {
 
 /** Loot table for ruins items: prefer what the finder can use. */
 function lootItem(state: GameState, f: FactionId): ItemId {
-  const usable = ITEM_LIST.filter((it) => it.id !== 'tools' && itemUnlocked(state, f, it.id));
-  const pool = usable.length ? usable : ITEM_LIST.filter((it) => it.unlock === null && it.id !== 'tools');
+  const usable = ITEM_LIST.filter((it) => !it.canBuild && itemUnlocked(state, f, it.id));
+  const pool = usable.length ? usable : ITEM_LIST.filter((it) => it.unlock === null && !it.canBuild);
   return pool[Math.floor(rand(state) * pool.length)].id;
 }
 

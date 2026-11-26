@@ -2,6 +2,7 @@
 // of experience is made of, as plain data the component lays out and the tests can check. Every
 // figure is read from the sim (statBreakdown, the data tables, the combat constants) so the sheet
 // cannot drift from the rules.
+import type { ItemId } from '../core/types';
 import type {
   ActiveSkillDef, AttackDef, BuildingDef, EfficiencyId, FactionId, GameState, ItemDef, PassiveId, SkillOptionDef, StatBreakdown,
   StatContribution, Unit, UnitStats, XpCategory,
@@ -243,7 +244,7 @@ export function levelHistory(u: Unit): HistoryRow[] {
 export const XP_SOURCES: Record<XpCategory, string> = {
   melee: `Melee attacks and parries (+${COMBAT_XP} and +1 per hit landed), melee kills (+8 per level of the victim), Training Ground drill (not for bowmen).`,
   ranged: 'Ranged attacks and return fire, ranged kills, Volley, Training Ground drill for a unit with a bow.',
-  building: `Construction and upgrades with Builder's Tools (+${BUILD_XP} a turn), the leader raising its castle.`,
+  building: `Construction and upgrades with tools (+${BUILD_XP} a turn), the leader raising its castle.`,
   civic: `Working a farm, mine, lumber camp, quarry, house or the castle (+${WORK_XP} a turn it does not act; the leader learns leadership there), the smith crafting at a forge.`,
   explore: 'Revealing new land (+1 per 3 hexes) and exploring ruins (+12).',
   leader: `Leaders only: recruiting (+2), allies' kills nearby (+1), working its castle (+${WORK_XP} a turn).`,
@@ -323,8 +324,11 @@ export function armoryNames(): string {
 }
 
 /** What a worker brings to a building it works (the sheet's work note). */
-export function workerBonusText(tools: boolean): string {
-  return tools
-    ? `With Builder's Tools it works a building at ${fmtMult(WORKER_MULT)} output (bare-handed ${fmtMult(BARE_WORKER_MULT)}).`
-    : `It works the building it stands on at ${fmtMult(BARE_WORKER_MULT)} output (${fmtMult(WORKER_MULT)} with Builder's Tools).`;
+export function workerBonusText(tool: ItemId | null): string {
+  const d = tool ? ITEMS[tool] : null;
+  const mult = d?.workMult ?? WORKER_MULT;
+  const better = mult < WORKER_MULT ? `, ${fmtMult(WORKER_MULT)} with Iron Tools` : '';
+  return d
+    ? `With its ${d.name} it works a building at ${fmtMult(mult)} output (bare-handed ${fmtMult(BARE_WORKER_MULT)}${better}).`
+    : `It works the building it stands on at ${fmtMult(BARE_WORKER_MULT)} output (${fmtMult(ITEMS.stonetools.workMult ?? WORKER_MULT)} with Stone Tools, ${fmtMult(WORKER_MULT)} with Iron Tools).`;
 }

@@ -4,10 +4,16 @@ const FISTS = { kind: 'melee', name: 'Fists', base: 3, strikes: 2, range: 1 } as
 export const FISTS_ATTACK = FISTS;
 
 export const ITEMS: Record<ItemId, ItemDef> = {
+  stonetools: {
+    id: 'stonetools', name: 'Stone Tools', slot: 'main', cost: { wood: 4, stone: 2 }, unlock: null, tier: 0,
+    attack: { kind: 'melee', name: 'Stone Hammer', base: 3, strikes: 2, range: 1 }, canBuild: true, workMult: 1.75, look: 'tools',
+    description: 'A stone hammer, a flint adze and wedges. Allows building and upgrading. The building the unit works yields ×1.75 (×1.5 bare-handed).',
+    icon: 'items/stonetools.png',
+  },
   tools: {
-    id: 'tools', name: "Builder's Tools", slot: 'main', cost: { wood: 5, iron: 2 }, unlock: null,
-    attack: { kind: 'melee', name: 'Hammer', base: 4, strikes: 2, range: 1 }, canBuild: true,
-    description: 'Hammer, saw and chisel. Allows building and upgrading. The building the unit works yields ×2 (×1.5 bare-handed).',
+    id: 'tools', name: 'Iron Tools', slot: 'main', cost: { wood: 5, iron: 2 }, unlock: null,
+    attack: { kind: 'melee', name: 'Hammer', base: 4, strikes: 2, range: 1 }, canBuild: true, workMult: 2,
+    description: 'Hammer, saw and chisel of iron. Allows building and upgrading. The building the unit works yields ×2 (×1.75 with Stone Tools, ×1.5 bare-handed).',
     icon: 'items/tools.png',
   },
   club: {

@@ -146,7 +146,7 @@ export function unitRole(u: Unit): string {
   if (u.isLeader) return 'Leader';
   const e = u.equipment;
   switch (e.main) {
-    case 'tools': return 'Builder';
+    case 'tools': case 'stonetools': return 'Builder';
     case 'club': return e.mount ? 'Raider' : 'Militia';
     case 'steelsword': case 'runesword':
     case 'sword': return e.mount ? 'Knight' : e.body === 'plate' ? 'Man-at-Arms' : 'Swordsman';

@@ -215,13 +215,13 @@ export function resolveClick(ctx: ClickContext): ClickIntent {
 // ───────────────────────────── misc pure helpers ─────────────────────────────
 
 /**
- * Why `u` may not open the Build menu, or null. Builder's Tools unlock every building; the
+ * Why `u` may not open the Build menu, or null. Tools unlock every building; the
  * leader may always open it, since it can build (and so move) the castle without tools. The
  * menu then reports per building why it is unavailable.
  */
 export function buildMenuBlock(u: { name: string; isLeader: boolean }, hasTools: boolean): string | null {
   if (hasTools || u.isLeader) return null;
-  return `${u.name} needs Builder's Tools to build.`;
+  return `${u.name} needs tools to build.`;
 }
 
 /** Pointer gesture is a click (not a camera drag) when it moved less than `threshold` px. */

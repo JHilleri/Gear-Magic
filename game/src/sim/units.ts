@@ -424,7 +424,7 @@ function armoryUnder(state: GameState, unit: Unit): Building | string {
   return b;
 }
 
-/** Null when allowed, else a human-readable reason. Requires: own armory building under the unit, item in stockpile, unlocked; bow/staff blocks shield. */
+/** Null when allowed, else a human-readable reason. Requires: own armory building under the unit, item in stockpile (research gates forging, not wielding); bow/staff blocks shield. */
 export function canEquip(state: GameState, unit: Unit, item: ItemId): string | null {
   const def = ITEMS[item];
   if (!def) return 'Unknown item.';
@@ -432,7 +432,6 @@ export function canEquip(state: GameState, unit: Unit, item: ItemId): string | n
   if (unit.hp <= 0) return 'This unit has fallen.';
   const fs = state.factions[unit.faction];
   if (!fs) return 'Unknown faction.';
-  if (!itemUnlocked(state, unit.faction, item)) return `Requires ${def.unlock ? TECHS[def.unlock].name : 'research'}.`;
   if ((fs.stockpile[item] ?? 0) < 1) return `No ${def.name} in the stockpile. Craft one at a Forge.`;
   if (unit.equipment[def.slot] === item) return `${def.name} is already equipped.`;
   const main = unit.equipment.main ? ITEMS[unit.equipment.main] : undefined;

@@ -15,7 +15,7 @@ export function trackOf(u: Unit): Track {
   if (u.monster) return 'summon';
   const m = u.equipment.main;
   if (!m) return 'none';
-  if (m === 'tools') return 'builder';
+  if (ITEMS[m]?.canBuild) return 'builder';
   if (m === 'bow') return 'archer';
   if (m === 'staff' || m === 'wand') return 'mage';
   return 'melee';
@@ -24,7 +24,7 @@ export function trackOf(u: Unit): Track {
 /** Track a main-hand item puts a unit on. */
 export function trackOfItem(item: ItemId | null | undefined): Track {
   if (!item) return 'none';
-  if (item === 'tools') return 'builder';
+  if (ITEMS[item]?.canBuild) return 'builder';
   if (item === 'bow') return 'archer';
   if (item === 'staff' || item === 'wand') return 'mage';
   return 'melee';
@@ -62,7 +62,7 @@ function weaponPrefs(ctx: Ctx, track: Track, id?: number): ItemId[] {
     else prefs = enemyRiders && odd ? ['spear', 'sword'] : ['sword', 'spear'];
   } else if (track === 'mage') prefs = odd ? ['staff', 'wand'] : ['wand', 'staff'];
   else if (track === 'archer') prefs = ['bow'];
-  else if (track === 'builder') prefs = ['tools'];
+  else if (track === 'builder') prefs = ['tools', 'stonetools'];
   else return [];
   for (const it of ITEM_LIST) {
     if (it.slot === 'main' && trackOfItem(it.id) === track && !prefs.includes(it.id)) prefs.push(it.id);
@@ -80,9 +80,9 @@ export function mageWeaponFor(ctx: Ctx, id?: number): ItemId | null {
   return weaponPrefs(ctx, 'mage', id).find((i) => has(ctx, i)) ?? null;
 }
 
-/** A stocked, usable (unlocked) main-hand item of `track` for unit `id`, taste breaking ties. */
+/** A stocked main-hand item (stocked is usable: research gates forging only) of `track` for unit `id`, taste breaking ties. */
 export function stockedWeapon(ctx: Ctx, track: Track, id: number | undefined, stock: Partial<Record<ItemId, number>>): ItemId | null {
-  return weaponPrefs(ctx, track, id).find((i) => (stock[i] ?? 0) > 0 && has(ctx, i)) ?? null;
+  return weaponPrefs(ctx, track, id).find((i) => (stock[i] ?? 0) > 0) ?? null;
 }
 
 /**
@@ -95,7 +95,7 @@ export function weaponFor(ctx: Ctx, track: Track, id: number | undefined, stock:
   if (track === 'melee') return meleeWeaponFor(ctx, id);
   if (track === 'mage') return mageWeaponFor(ctx, id);
   if (track === 'archer') return has(ctx, 'bow') ? 'bow' : null;
-  if (track === 'builder') return 'tools';
+  if (track === 'builder') return 'stonetools';   // no iron needed; iron tools are taken up when stocked
   return null;
 }
 
@@ -138,6 +138,10 @@ export function desiredLoadout(ctx: Ctx, u: Unit, planned?: Track, stock: Partia
       const best = weaponFor(ctx, 'melee', u.id, stock);
       if (best && ITEMS[best].attack?.kind === 'melee' && ITEMS[u.equipment.main].attack?.kind === 'melee'
         && itemTier(best) > itemTier(u.equipment.main)) out.main = best;
+    } else if (track === 'builder') {
+      // Iron tools lying in the stockpile replace stone ones (never forged just for the swap).
+      const best = stockedWeapon(ctx, 'builder', u.id, stock);
+      if (best && itemTier(best) > itemTier(u.equipment.main)) out.main = best;
     }
   }
   // Until a commoner holds its weapon its track can still change: only arm it (and a cheap

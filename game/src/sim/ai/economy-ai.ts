@@ -477,7 +477,7 @@ const ironIncome = (ctx: Ctx): boolean => incomeOf(ctx).iron > 0.05;
 /**
  * Resources held back so the economy can never lock itself out (DESIGN §2: the starting iron
  * pays for a forge plus a first sword): the forge's iron until a forge stands or is planned,
- * and, while no iron comes in, a replacement set of Builder's Tools. `forBuilder`: the reserve
+ * and, while no iron comes in, a replacement set of Stone Tools. `forBuilder`: the reserve
  * seen by a builder recruit, which may use the tools part (that is what it is for), and the
  * forge part too when no builder is left to build the forge anyway.
  */
@@ -488,7 +488,7 @@ export function economyReserve(ctx: Ctx, forBuilder = false): ResourceCost {
   if (!forgeStands && !forgePlanned && !(forBuilder && !ctx.builders.length)) {
     addTo(r, { iron: BUILDINGS.forge.cost.iron ?? 0 });
   }
-  if (!forBuilder && !ironIncome(ctx)) addTo(r, ITEMS.tools.cost);
+  if (!forBuilder && !ironIncome(ctx)) addTo(r, ITEMS.stonetools.cost);
   return r;
 }
 
@@ -727,7 +727,7 @@ function itemDemands(ctx: Ctx): Demand[] {
   // unless a weapon for its track already waits unclaimed in the stockpile. The house's usual
   // taste picks it: the recruit's id is unknown (buildings take ids too).
   // A house without a builder forges a set of tools for a commoner (cheaper than a recruit).
-  if (!ctx.builders.length && !(stock.tools ?? 0)) out.push({ item: 'tools', prio: 9 });
+  if (!ctx.builders.length && !(stock.tools ?? 0) && !(stock.stonetools ?? 0)) out.push({ item: 'stonetools', prio: 9 });
   if (ctx.military.length < strat.armyTarget) {
     const tr = wantedTracks(ctx)[0];
     const w = tr && !stockedWeapon(ctx, tr, undefined, stock) ? weaponForTrack(ctx, tr) : null;
@@ -748,7 +748,7 @@ export function craftPhase(ctx: Ctx): Action | null {
     if (!itemUnlocked(s, ctx.f, d.item)) continue;
     const cost = itemCost(ctx.f, d.item);
     // The replacement tools of a house left without builders are what the reserve was kept for.
-    if (d.item === 'tools' && !ctx.builders.length && canAfford(ctx.fs.resources, cost)) {
+    if (d.item === 'stonetools' && !ctx.builders.length && canAfford(ctx.fs.resources, cost)) {
       for (const fg of forges) {
         const a = attempt(ctx, { type: 'craft', forge: fg.id, item: d.item });
         if (a) return a;
@@ -897,12 +897,12 @@ export function recruitPhase(ctx: Ctx): Action | null {
   if (!upkeepOk(ctx, emergency)) return null;
   const budget: Resources = emergency ? { ...ctx.fs.resources } : spendable(ctx, 'recruit');
   // Even in an emergency the last builder's replacement tools are kept (no iron income).
-  if (emergency && ctx.builders.length <= 1 && !ironIncome(ctx)) subtract(budget, ITEMS.tools.cost);
+  if (emergency && ctx.builders.length <= 1 && !ironIncome(ctx)) subtract(budget, ITEMS.stonetools.cost);
   if (!emergency && ctx.military.length >= 3) subtract(budget, defenseReserve(ctx));
   const wanted = wantedTracks(ctx);
   const rank = (t: Track) => { const i = wanted.indexOf(t); return i === 0 ? 6 : i === 1 ? 3 : i < 0 ? -4 : 0; };
   const sp = ctx.fs.stockpile;
-  const armed = ctx.military.filter((u) => u.equipment.main && u.equipment.main !== 'tools' || u.monster).length;
+  const armed = ctx.military.filter((u) => u.equipment.main && !ITEMS[u.equipment.main]?.canBuild || u.monster).length;
   const hasForge = ctx.own.some((b) => b.type === 'forge' && functional(b));
 
   const options: { a: Action; v: number }[] = [];

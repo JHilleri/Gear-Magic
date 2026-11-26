@@ -262,14 +262,14 @@ describe('build menu gate', () => {
     expect(canBuildAt(s, leader, 'castle')).toBeNull();
     expect(buildMenuBlock(leader, canBuildWith(leader))).toBeNull();
     // the other cards explain themselves inside the menu
-    expect(canBuildAt(s, leader, 'farm')).toMatch(/Tools/);
+    expect(canBuildAt(s, leader, 'farm')).toMatch(/tools/i);
   });
 
   it('other units need Builder\'s Tools', () => {
     const s = makeTestState();
     const soldier = makeTestUnit(s, 'valen', at(5, 5), { items: ['sword'] });
     const builder = makeTestUnit(s, 'valen', at(6, 5), { items: ['tools'] });
-    expect(buildMenuBlock(soldier, canBuildWith(soldier))).toMatch(/Builder's Tools/);
+    expect(buildMenuBlock(soldier, canBuildWith(soldier))).toMatch(/needs tools/);
     expect(buildMenuBlock(builder, canBuildWith(builder))).toBeNull();
   });
 });

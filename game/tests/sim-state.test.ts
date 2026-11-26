@@ -98,7 +98,7 @@ describe('createGame', () => {
       expect(leader.hp).toBe(effectiveStats(s, leader).maxHp);
 
       const commoners = units.filter((u) => !u.isLeader);
-      expect(commoners.map((u) => u.equipment.main).sort()).toEqual([null, 'tools', ...band.map(() => 'club')].sort());
+      expect(commoners.map((u) => u.equipment.main).sort()).toEqual([null, 'stonetools', ...band.map(() => 'club')].sort());
       expect(new Set(units.map((u) => u.name)).size).toBe(units.length);
       for (const u of units) {
         expect(u.mp).toBe(effectiveStats(s, u).mov);

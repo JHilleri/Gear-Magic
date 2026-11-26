@@ -13,7 +13,7 @@ export const LEADER_PERKS: readonly string[] = ['passive_leadership'];
 
 export const PRESETS: Record<PresetId, PresetDef> = {
   commoner:   { id: 'commoner', name: 'Commoner', items: [], sites: ['house', 'castle', 'training'], description: 'An unequipped villager. Give them tools, weapons or armor to specialise.' },
-  builder:    { id: 'builder', name: 'Builder', items: ['tools'], sites: ['house', 'castle'], description: "A commoner with Builder's Tools: constructs and upgrades buildings, and works them at ×2 output (×1.5 bare-handed), more with the Industrious perk." },
+  builder:    { id: 'builder', name: 'Builder', items: ['stonetools'], sites: ['house', 'castle'], description: "A commoner with Stone Tools: constructs and upgrades buildings, and works them at ×1.75 output (×2 with Iron Tools, ×1.5 bare-handed), more with the Industrious perk." },
   militia:    { id: 'militia', name: 'Militia', items: ['club', 'woodshield'], sites: ['training', 'castle'], description: 'Club and wooden shield: a levy any house can raise before it works iron.' },
   swordsman:  { id: 'swordsman', name: 'Swordsman', items: ['sword', 'tunic'], sites: ['training', 'castle'], perks: ['eff_attack'], description: 'Sword and padded tunic. Solid line infantry. Level 2: Weapon Mastery.' },
   spearman:   { id: 'spearman', name: 'Spearman', items: ['spear', 'leather'], sites: ['training', 'castle'], perks: ['eff_attack'], description: 'Spear and leather armor. First strike; deadly to cavalry. Level 2: Weapon Mastery.' },

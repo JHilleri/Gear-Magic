@@ -1,4 +1,5 @@
 // Help: controls and a rules primer.
+import { ITEMS } from '../../data/items';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { BUILDINGS, BUILDING_LIST } from '../../data/buildings';
@@ -117,7 +118,7 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
   {
     id: 'economy', title: 'Economy', icon: 'buildings/farm.png', body: [
       'Each hex holds one building. A unit with Builder\'s Tools starts construction on its hex (inside or next to your territory), then adds build points at the end of every turn it stays there.',
-      `Any of your units standing on a finished building that produces something works it: ×${fmt(BARE_WORKER_MULT)} output bare-handed, ×${fmt(WORKER_MULT)} with Builder's Tools, ×1.25 per rank of Industrious (every human has rank 1), times its work efficiencies. A worker earns ${WORK_XP} XP each turn it does not act (civic, the castle included; research & magic at a library, watchtower, shrine or mage tower; leadership for the leader on its castle). A unit recruited this turn has not worked yet.`,
+      `Any of your units standing on a finished building that produces something works it: ×${fmt(BARE_WORKER_MULT)} output bare-handed, ×${fmt(ITEMS.stonetools.workMult ?? WORKER_MULT)} with Stone Tools (wood and stone, no iron), ×${fmt(WORKER_MULT)} with Iron Tools, ×1.25 per rank of Industrious (every human has rank 1), times its work efficiencies. A worker earns ${WORK_XP} XP each turn it does not act (civic, the castle included; research & magic at a library, watchtower, shrine or mage tower; leadership for the leader on its castle). A unit recruited this turn has not worked yet.`,
       `Buildings that produce get dearer the more you have: each farm you own makes the next farm ${Math.round(BUILDING_COST_STEP * 100)}% more expensive (and so on for every kind). Working the ones you have is often the better deal.`,
       `Units eat 1 food per turn (leaders are free; orcs also pay honor, the undead pay mana instead). If food runs out, everyone starves for ${STARVATION_DAMAGE} HP a turn. Your leader on the castle boosts all production by 10%.`,
       'Ending a turn on an enemy building captures it; walls cannot be captured, and castles are razed instead.',

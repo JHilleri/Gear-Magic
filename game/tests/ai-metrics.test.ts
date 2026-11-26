@@ -149,7 +149,7 @@ function play(seed: number, difficulty: Difficulty, rounds: number) {
           h.towers[s.round] = n;
           h.mana[s.round] = Math.round(s.factions[g].resources.mana);
           h.buildings[s.round] = Object.values(s.buildings).filter((b) => b.owner === g).length;
-          h.military[s.round] = Object.values(s.units).filter((u) => u.faction === g && !u.isLeader && u.equipment.main !== 'tools').length;
+          h.military[s.round] = Object.values(s.units).filter((u) => u.faction === g && !u.isLeader && u.equipment.main !== 'tools' && u.equipment.main !== 'stonetools').length;
         }
       }
     }
