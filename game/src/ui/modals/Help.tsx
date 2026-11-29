@@ -9,8 +9,14 @@ import { TERRAIN } from '../../data/terrain';
 import { BARE_WORKER_MULT, BUILDING_COST_STEP, STARVATION_DAMAGE, WORK_XP, WORKER_MULT } from '../../sim/economy';
 import { FLANK_MULT } from '../../sim/combat';
 import { ARENA_HONOR, FIGHT_HONOR, KILL_REWARD } from '../../sim/houses';
-import { ELITE_UPKEEP } from '../../data/elites';
-import { FACTIONS } from '../../data/factions';
+import { ELITE_UPKEEP, eliteCost } from '../../data/elites';
+import { FACTIONS, MONSTERS, upkeepText } from '../../data/factions';
+import { SKELETON_STATS } from '../../data/presets';
+import { TECHS } from '../../data/research';
+import { SPELLS } from '../../data/spells';
+import { PROMOTE_COST } from '../../sim/elites';
+import { MEND_BOUND_HP } from '../../sim/spells';
+import { SOULBINDER_SLOTS, SUMMON_BASE, UNBINDING_DAMAGE } from '../../sim/summons';
 import { POISON_DAMAGE, REGEN_HEAL, REST_HEAL } from '../../sim/turn';
 import { HEAL_ORDER_ALERT } from '../../sim/orders';
 import { armoryNames, XP_SOURCES } from '../sheet';
@@ -52,6 +58,9 @@ const moveLine = Object.values(TERRAIN)
   .map((t) => `${t.name} ${Number.isFinite(t.moveCost) ? `move ${t.moveCost}, defense ${t.defense}%` : 'impassable'}`)
   .join(' · ');
 const healOf = (id: keyof typeof BUILDINGS) => BUILDINGS[id]?.heal ?? 0;
+const ashen = FACTIONS.ashen;
+const elementalSlots = MONSTERS.elemental.slots ?? 1;
+const pctOf = (m: number | undefined) => Math.round(((m ?? 1) - 1) * 100);
 
 const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren[] }[] = [
   {
@@ -64,8 +73,8 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
     id: 'houses', title: 'The three houses', icon: 'emblems/valen.png', body: [
       <><b>House Valen</b> (humans) runs on gold and food: houses and the castle pay gold, farms feed the army (1 food a turn per unit). +1 Dexterity, +10% ranged damage.</>,
       <><b>The Thornwild Clans</b> (orcs) know no gold: <b>honor</b> pays for everything gold buys elsewhere. Every fight an orc takes part in brings honor (+{FIGHT_HONOR}), each kill +{KILL_REWARD.thorn?.honor} per level of the victim (half for a monster), the castle yields some, and a unit working an <b>Arena</b> (their Training Ground) earns {ARENA_HONOR * BARE_WORKER_MULT} a turn; an empty Arena yields nothing. Their houses yield nothing. Each unit eats 1 food and costs {FACTIONS.thorn.upkeep.honor} honor a turn. Every orc regenerates; +5 HP, +2 Strength, −1 Intellect, +10% melee.</>,
-      <><b>The Ashen Covenant</b> (undead) never eats: no food, no farms. Their dead cost {FACTIONS.ashen.upkeep.mana} mana a turn each (the castle yields mana in place of food) and are cheap but frail: half a commoner's HP and attributes (not the leader). They are immune to poison. Killing earns <b>dark energy</b> (their own Soul Harvest research, which stands where Crop Rotation does for the living, adds 50%), spent on elite augments for a unit standing on the castle or a mage tower: Unholy Vigor (+10 HP), Grave Might (+4 Strength), Deadeye (+4 Dexterity), Dark Wisdom (+4 Intellect), each rank adding {ELITE_UPKEEP} mana upkeep. +2 Intellect, +5% armor, +10% magic.</>,
-      'Attributes matter outside battle too: a worker yields 3% more raw materials (wood, stone, iron, crystal) and honor per point of Strength, and 3% more research and gold per point of Intellect. Dexterity aims (+1% ranged hit chance per point) and dodges (enemy weapons hit 1% less per point).',
+      <><b>The Ashen Covenant</b> (undead) never eats: no food, no farms, and everything runs on <b>mana</b> (the castle yields mana in place of food). They do not recruit, they <b>raise</b>: a <b>skeleton</b> costs {upkeepText(ashen.recruitCost)} (plus its items), pays no upkeep, but is frail ({SKELETON_STATS.maxHp} HP, {SKELETON_STATS.str} Strength, {SKELETON_STATS.dex} Dexterity), mindless (Intellect 0) and bound: it never gains experience and takes a summon slot. On or next to the castle or a mage tower, {upkeepText(PROMOTE_COST)} <b>promotes</b> a skeleton into a <b>Revenant</b>: the full body and Intellect, experience and levels, its gear kept, its slot freed, and {ashen.upkeep.mana} mana upkeep a turn. Kills pay {KILL_REWARD.ashen?.mana} mana per level of the victim (Soul Harvest, which stands where Crop Rotation does for the living, adds {pctOf(TECHS.soulharvest?.bonus?.killMult)}%). Revenants and the leader standing on the castle or a mage tower buy elite augments with mana ({eliteCost(1)}, {eliteCost(2)}, {eliteCost(3)}… a rank): Unholy Vigor (+10 HP), Grave Might (+4 Strength), Deadeye (+4 Dexterity), Dark Wisdom (+4 Intellect), each rank adding {ELITE_UPKEEP} mana upkeep. So the same mana raises, promotes, empowers and casts: choose. Immune to poison. +2 Intellect (not for skeletons), +5% armor, +10% magic.</>,
+      'Attributes matter outside battle too: a worker yields 3% more raw materials (wood, stone, iron, crystal) and honor per point of Strength, and 3% more research, gold and mana per point of Intellect. A mindless worker (Intellect below 1, a skeleton) adds nothing to research, gold or mana: put skeletons in lumber camps, quarries and mines, not libraries or mage towers. Dexterity aims (+1% ranged hit chance per point) and dodges (enemy weapons hit 1% less per point).',
     ],
   },
   {
@@ -78,10 +87,11 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
   },
   {
     id: 'recruit', title: 'Recruiting', icon: 'buildings/house.png', body: [
-      'Select one of your recruiting sites and press Recruit in the tile panel (or in the unit panel of a unit standing on it).',
+      'Select one of your recruiting sites and press Recruit (the Ashen Covenant: Raise) in the tile panel, or on the command bar of a unit standing on it.',
       `Who trains where — ${recruitLine}.`,
       'Each site recruits once per turn. A recruit costs a commoner (gold and food) plus the items of its preset, and a preset needs its items researched (and the school of its starting perk: a White Mage needs Rites of Light). Equipment comes in tiers: wooden clubs and shields from the first turn, iron with Ironworking, steel with Steelworking, the Enchanted Sword with Enchanting. Some technologies are studied in a building: Ironworking needs a Forge, Steelworking a level 2 Forge, the schools of magic a Mage Tower.',
       'The recruit appears on or next to the site and cannot move or capture until your next turn.',
+      `Summon limit: every house may hold ${SUMMON_BASE} summon slots (the Ashen Covenant ${SUMMON_BASE + (ashen.summonSlots ?? 0)}), +${SOULBINDER_SLOTS} for each rank of Soulbinder its living units hold, and more from research (Grave Legion +${TECHS.gravelegion?.bonus?.summonSlots ?? 0}). A raised skeleton takes 1 slot, a ${MONSTERS.elemental.name} ${elementalSlots}. Nothing new is raised or summoned while it is full; promotion frees a slot. Over the limit (a Soulbinder fell), the newest skeletons lose ${UNBINDING_DAMAGE} HP each turn until they crumble or room is made. The Bound counter on the top bar shows it.`,
     ],
   },
   {
@@ -89,6 +99,7 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
       `Terrain: ${moveLine}.`,
       'Mountains and deep water are impassable to everyone, and nothing can be built on them. Mounted units pay +1 in forest and swamp; the Pathfinder passive makes forest and hills cost 1. Entering a hex next to an enemy ends movement (zone of control) unless the unit is a Skirmisher.',
       `Healing at the start of your turn: +${REST_HEAL} HP for a unit that neither moved nor fought last turn; standing on your castle +${healOf('castle')}, a shrine +${healOf('shrine')}, a house +${healOf('house')}; Regeneration +${REGEN_HEAL}.`,
+      `Summoned units (skeletons, elementals) do not heal by resting or on buildings: only spells, skills, Regeneration and Bone Mending (+${TECHS.bonemending?.bonus?.summonHeal ?? 0} HP a turn) mend them.`,
       `Poison deals ${POISON_DAMAGE} damage a turn (never fatal) until cured on a castle or shrine, or by Healing Light / Mend.`,
       `Standing orders keep a unit still without asking every turn: Rest until healed (Y) lasts until it is whole again or a hostile comes within ${HEAL_ORDER_ALERT} hexes; Sentry (V) lasts until a hostile comes into its sight. Being attacked ends either. Tab skips units under orders.`,
     ],
@@ -113,14 +124,15 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
       'The rewards offered favour the kinds of XP earned during that level: an archer is offered bow skills and rarely melee ones, a builder grows into a better builder, a duelist into a deadlier one. The unit sheet (C) lists which rewards each kind favours.',
       'A choice can wait: "Decide later" keeps it behind the Level up reminder by End Turn and the star on the unit\'s portrait, and the turn can still end.',
       `Leaders earn ${Math.round((LEADER_XP_MULT - 1) * 100)}% more XP.`,
+      'Summoned units never learn: a bound skeleton and a summoned creature earn no XP, at work or in battle. A skeleton promoted into a Revenant starts learning at level 1.',
     ],
   },
   {
     id: 'economy', title: 'Economy', icon: 'buildings/farm.png', body: [
       'Each hex holds one building. A unit with Builder\'s Tools starts construction on its hex (inside or next to your territory), then adds build points at the end of every turn it stays there.',
-      `Any of your units standing on a finished building that produces something works it: ×${fmt(BARE_WORKER_MULT)} output bare-handed, ×${fmt(ITEMS.stonetools.workMult ?? WORKER_MULT)} with Stone Tools (wood and stone, no iron), ×${fmt(WORKER_MULT)} with Iron Tools, ×1.25 per rank of Industrious (every human has rank 1), times its work efficiencies. A worker earns ${WORK_XP} XP each turn it does not act (civic, the castle included; research & magic at a library, watchtower, shrine or mage tower; leadership for the leader on its castle). A unit recruited this turn has not worked yet.`,
+      `Any of your units standing on a finished building that produces something works it: ×${fmt(BARE_WORKER_MULT)} output bare-handed, ×${fmt(ITEMS.stonetools.workMult ?? WORKER_MULT)} with Stone Tools (wood and stone, no iron), ×${fmt(WORKER_MULT)} with Iron Tools, ×1.25 per rank of Industrious (every human has rank 1), times its work efficiencies. A worker earns ${WORK_XP} XP each turn it does not act (civic, the castle included; research & magic at a library, watchtower, shrine or mage tower; leadership for the leader on its castle). A unit recruited this turn has not worked yet. A mindless worker (a bound skeleton, Intellect 0) adds nothing to gold, research or mana, which Intellect drives, and earns no XP.`,
       `Buildings that produce get dearer the more you have: each farm you own makes the next farm ${Math.round(BUILDING_COST_STEP * 100)}% more expensive (and so on for every kind). Working the ones you have is often the better deal.`,
-      `Units eat 1 food per turn (leaders are free; orcs also pay honor, the undead pay mana instead). If food runs out, everyone starves for ${STARVATION_DAMAGE} HP a turn. Your leader on the castle boosts all production by 10%.`,
+      `Units eat 1 food per turn (leaders and summoned units are free; orcs also pay honor; the undead's Revenants pay mana instead, skeletons nothing). If food runs out, everyone starves for ${STARVATION_DAMAGE} HP a turn. Your leader on the castle boosts all production by 10%.`,
       'Ending a turn on an enemy building captures it; walls cannot be captured, and castles are razed instead.',
       'Moving your seat: building a new castle (any builder, or the leader) demolishes the old one — and its upgrades — the moment the new site is placed. Until the new castle is finished (6 build points) you cannot recruit at a castle, get its +10% or its defense, and its territory is gone.',
     ],
@@ -129,7 +141,8 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
     id: 'magic', title: 'Research & magic', icon: 'buildings/magetower.png', body: [
       'Research points from your castle and libraries advance one project at a time. Progress belongs to its project: one you set aside keeps its points until you return to it, and the new one starts from its own. While a project is still to be chosen, the End Turn button asks for one.',
       'Mage Towers produce mana and channel global spells — heal, bless, fireball, summon and more — anywhere within their range. A spell reaches its base range from any of your towers, plus 1 per 3 Intellect of the unit standing on it.',
-      'Mana comes from towers, shrines, wands, robes and skills, and is capped at 100 + 50 per Mage Tower. Each spell has a faction-wide cooldown.',
+      'Mana comes from towers, shrines, wands, robes and skills, and is capped at 100 + 50 per Mage Tower. A worker\'s Intellect raises the mana a building yields. Each spell has a faction-wide cooldown.',
+      `Summon Elemental takes ${elementalSlots} summon slots and needs that much room. The Ashen Covenant\'s necromancy: Necromancy teaches Soulbinder (+${SOULBINDER_SLOTS} summon slots a rank), Bone Mending heals their summoned units ${TECHS.bonemending?.bonus?.summonHeal ?? 0} HP a turn, ${SPELLS.mendbound?.name ?? 'Mend the Bound'} (${SPELLS.mendbound?.mana ?? 0} mana) heals every summoned unit of yours near the target ${MEND_BOUND_HP} HP, and Grave Legion, which needs Necromancy and Masonry (a combined tech of two fields), adds ${TECHS.gravelegion?.bonus?.summonSlots ?? 0} slots.`,
     ],
   },
 ];

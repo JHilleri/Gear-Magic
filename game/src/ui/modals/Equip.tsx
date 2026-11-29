@@ -10,7 +10,7 @@ import { Icon, Portrait, Sym } from '../icons';
 import { tip } from '../tooltip';
 import {
   SLOT_EMPTY_SYM,
-  cls, equipDelta, fmt, isMyTurn, portraitKey, safe, selectedUnitId, signed, STAT_LABELS, unitById, unitRole, viewerOf,
+  cls, equipDelta, fmt, isMyTurn, levelText, portraitKey, safe, selectedUnitId, signed, STAT_LABELS, unitById, unitRole, viewerOf,
 } from '../util';
 import { itemSummary } from './Forge';
 import { Modal } from './Modal';
@@ -56,7 +56,7 @@ export function EquipModal() {
             <Portrait k={portraitKey(u, body)} unit={u} body={body} name={u.name} color={fd.color} class="eu-portrait" />
             <div>
               <div class="eu-name">{u.name}</div>
-              <div class="t-dim">{unitRole(u)} · Level {u.level}</div>
+              <div class="t-dim">{unitRole(u)} · {levelText(u)}</div>
               <div class="eu-stats">
                 {(['maxHp', 'str', 'dex', 'int', 'block', 'armor', 'mov'] as (keyof UnitStats)[]).map((k) => (
                   <span key={k}><small>{STAT_LABELS[k]}</small><b>{fmt(stats[k])}{k === 'armor' ? '%' : ''}</b></span>

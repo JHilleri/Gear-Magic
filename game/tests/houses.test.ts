@@ -1,5 +1,5 @@
-// The three houses' economies (DESIGN §2): honor for the Thornwild, no food and dark-energy elites
-// for the Ashen Covenant, the full gold-and-food economy for House Valen.
+// The three houses' economies (DESIGN §2): honor for the Thornwild, no food, raised dead and mana
+// elites for the Ashen Covenant, the full gold-and-food economy for House Valen.
 import { describe, expect, it } from 'vitest';
 import type { GameState, Hex } from '../src/core/types';
 import { at, makeTestBuilding, makeTestState, makeTestUnit, res, setTerrain } from './helpers';
@@ -14,6 +14,8 @@ import { canEmpower, nextEliteCost } from '../src/sim/elites';
 import { effectiveStats } from '../src/sim/units';
 import { createGame, deserialize, serialize } from '../src/sim/state';
 import { ELITE_UPKEEP } from '../src/data/elites';
+import { killRewardMult, resourceMult } from '../src/sim/research';
+import { manaCap } from '../src/sim/spells';
 
 const off = (h: Hex, dq: number, dr = 0): Hex => ({ q: h.q + dq, r: h.r + dr });
 
@@ -25,10 +27,10 @@ function withAshen(s: GameState): GameState {
 }
 
 describe('house resources and costs', () => {
-  it('each house shows its own resources: honor for the orcs, no food and dark energy for the undead', () => {
+  it('each house shows its own resources: honor for the orcs, no food for the undead (no dark energy any more)', () => {
     expect(resourcesOf('valen')).toEqual(['gold', 'food', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research']);
     expect(resourcesOf('thorn')).toEqual(['honor', 'food', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research']);
-    expect(resourcesOf('ashen')).toEqual(['gold', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research', 'dark']);
+    expect(resourcesOf('ashen')).toEqual(['gold', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research']);
   });
 
   it('costs: orcs pay honor where others pay gold, the undead never pay food', () => {
@@ -37,9 +39,9 @@ describe('house resources and costs', () => {
     expect(factionCost('valen', { food: 4, gold: 2 })).toEqual({ food: 4, gold: 2 });
     expect(recruitCost('valen', 'commoner')).toEqual({ gold: 15, food: 5 });
     expect(recruitCost('thorn', 'commoner')).toEqual({ honor: 15, food: 5 });
-    expect(recruitCost('ashen', 'commoner')).toEqual({ gold: 8 }); // cheap dead
+    expect(recruitCost('ashen', 'commoner')).toEqual({ mana: 5, gold: 2 }); // a raised skeleton
     expect(recruitCost('thorn', 'swordsman')).toEqual({ honor: 17, food: 9, wood: 4, iron: 6 }); // + sword and tunic
-    expect(recruitCost('ashen', 'swordsman')).toEqual({ gold: 10, wood: 4, iron: 6 }); // the tunic's food dropped
+    expect(recruitCost('ashen', 'swordsman')).toEqual({ mana: 5, gold: 4, wood: 4, iron: 6 }); // the tunic's food dropped
   });
 
   it('yields: an orc castle makes honor, orc houses nothing, the Arena honor; the undead castle mana', () => {
@@ -85,11 +87,12 @@ describe('house resources and costs', () => {
 });
 
 describe('upkeep', () => {
-  it('per unit: Valen 1 food; Thornwild 1 food + 0.5 honor; Ashen 0.5 mana, +0.5 per elite rank; leaders free', () => {
+  it('per unit: Valen 1 food; Thornwild 1 food + 0.5 honor; Ashen revenant 0.5 mana, +0.5 per elite rank; skeletons and leaders free', () => {
     const s = withAshen(makeTestState());
     expect(unitUpkeep(makeTestUnit(s, 'valen', at(1, 1)))).toEqual({ food: 1 });
     expect(unitUpkeep(makeTestUnit(s, 'thorn', at(2, 1)))).toEqual({ food: 1, honor: 0.5 });
-    expect(unitUpkeep(makeTestUnit(s, 'ashen', at(3, 1)))).toEqual({ mana: 0.5 });
+    expect(unitUpkeep(makeTestUnit(s, 'ashen', at(3, 1)))).toEqual({ mana: 0.5 }); // (a test unit: a revenant)
+    expect(unitUpkeep(makeTestUnit(s, 'ashen', at(3, 2), { bound: true }))).toEqual({}); // a skeleton
     expect(unitUpkeep(makeTestUnit(s, 'ashen', at(4, 1), { elite: { vigor: 2, might: 1 } }))).toEqual({ mana: 0.5 + 3 * ELITE_UPKEEP });
     expect(unitUpkeep(makeTestUnit(s, 'thorn', at(5, 1), { isLeader: true }))).toEqual({});
   });
@@ -111,7 +114,7 @@ describe('upkeep', () => {
   });
 });
 
-describe('honor and dark energy', () => {
+describe('honor and kill mana', () => {
   it('orcs win honor in every fight they take part in, won or lost, and for kills (half for a monster)', () => {
     const s = makeTestState();
     s.factions.thorn.resources.honor = 0;
@@ -132,19 +135,26 @@ describe('honor and dark energy', () => {
     expect(s.factions.thorn.resources.honor).toBe(before + 2 * KILL_REWARD.thorn!.honor! * MONSTER_HONOR_SHARE);
   });
 
-  it('only killing brings the undead dark energy', () => {
+  it('killing brings the undead mana: 3 per level of the victim, ×1.5 with Soul Harvest, never past the mana cap', () => {
     const s = withAshen(makeTestState());
+    s.factions.ashen.resources.mana = 0;
     const k = makeTestUnit(s, 'ashen', at(4, 4), { items: ['sword'] });
     const v = makeTestUnit(s, 'valen', at(9, 9), { level: 3 });
     killUnit(s, v, k);
-    expect(s.factions.ashen.resources.dark).toBe(3 * KILL_REWARD.ashen!.dark!);
+    expect(s.factions.ashen.resources.mana).toBe(3 * KILL_REWARD.ashen!.mana!);
     // Soul Harvest (the undead's own research): half as much again.
     s.factions.ashen.techs.push('soulharvest');
-    s.factions.ashen.resources.dark = 0;
+    expect(killRewardMult(s, 'ashen')).toBe(1.5);
+    expect(resourceMult(s, 'ashen', 'mana')).toBe(1); // (building mana is not touched)
+    s.factions.ashen.resources.mana = 0;
     const w = makeTestUnit(s, 'valen', at(9, 8), { level: 2 });
     killUnit(s, w, k);
-    expect(s.factions.ashen.resources.dark).toBe(2 * KILL_REWARD.ashen!.dark! * 1.5);
-    expect(KILL_REWARD.ashen!.dark).toBe(3);
+    expect(s.factions.ashen.resources.mana).toBe(2 * KILL_REWARD.ashen!.mana! * 1.5);
+    expect(KILL_REWARD.ashen!.mana).toBe(3);
+    // The mana cap (100 without a tower) bounds kill mana at once.
+    s.factions.ashen.resources.mana = 95;
+    killUnit(s, makeTestUnit(s, 'valen', at(8, 8), { level: 2 }), k);
+    expect(s.factions.ashen.resources.mana).toBe(manaCap(s, 'ashen'));
   });
 
   it('the undead are immune to poison', () => {
@@ -158,21 +168,21 @@ describe('honor and dark energy', () => {
 });
 
 describe('undead elites', () => {
-  it('bought with dark energy on the castle or a mage tower; stats, cost and upkeep grow per rank', () => {
+  it('bought with mana on the castle or a mage tower; stats, cost and upkeep grow per rank', () => {
     const s = withAshen(makeTestState());
     s.currentTurn = s.turnOrder.indexOf('ashen');
     const castle = makeTestBuilding(s, 'castle', 'ashen', at(5, 5));
-    const u = makeTestUnit(s, 'ashen', at(2, 2));
-    s.factions.ashen.resources.dark = 25;
+    const u = makeTestUnit(s, 'ashen', at(2, 2)); // a revenant
+    s.factions.ashen.resources.mana = 25;
     expect(canEmpower(s, u, 'might')).toMatch(/castle or a mage tower/);
     u.pos = { ...castle.pos };
     expect(nextEliteCost(u, 'might')).toBe(10);
     const str = effectiveStats(s, u).str;
     expect(applyAction(s, { type: 'empower', unit: u.id, elite: 'might' }).ok).toBe(true);
     expect(effectiveStats(s, u).str).toBe(str + 4);
-    expect(s.factions.ashen.resources.dark).toBe(15);
+    expect(s.factions.ashen.resources.mana).toBe(15);
     expect(nextEliteCost(u, 'might')).toBe(20);
-    expect(validateAction(s, { type: 'empower', unit: u.id, elite: 'might' })).toMatch(/dark energy/);
+    expect(validateAction(s, { type: 'empower', unit: u.id, elite: 'might' })).toMatch(/Not enough mana/);
     const hp = u.hp;
     expect(applyAction(s, { type: 'empower', unit: u.id, elite: 'vigor' }).ok).toBe(true);
     expect(u.hp).toBe(hp + 10); // the new hit points come at once
@@ -180,21 +190,27 @@ describe('undead elites', () => {
     // Only the Ashen Covenant raises elites.
     const v = makeTestUnit(s, 'valen', at(7, 7));
     expect(canEmpower(s, v, 'might')).toMatch(/Ashen/);
+    // Skeletons are promoted first.
+    const sk = makeTestUnit(s, 'ashen', { ...castle.pos }, { bound: true });
+    s.factions.ashen.resources.mana = 100;
+    expect(canEmpower(s, sk, 'might')).toMatch(/promoted first/);
   });
 });
 
 describe('older saves', () => {
-  it('an orc house\'s gold becomes honor; honor and dark energy start at 0', () => {
-    const s = makeTestState();
-    for (const fs of Object.values(s.factions)) {
-      delete (fs.resources as Partial<typeof fs.resources>).honor;
-      delete (fs.resources as Partial<typeof fs.resources>).dark;
-    }
+  it('an orc house\'s gold becomes honor; honor starts at 0; dark energy is folded into mana', () => {
+    const s = withAshen(makeTestState());
+    for (const fs of Object.values(s.factions)) delete (fs.resources as Partial<typeof fs.resources>).honor;
     s.factions.thorn.resources.gold = 42;
+    s.factions.ashen.resources.mana = 20;
+    (s.factions.ashen.resources as unknown as Record<string, number>).dark = 17;
+    (s.factions.ashen.income as unknown as Record<string, number>).dark = 2;
     const t = deserialize(serialize(s));
     expect([t.factions.thorn.resources.gold, t.factions.thorn.resources.honor]).toEqual([0, 42]);
     expect(t.factions.valen.resources.honor).toBe(0);
-    expect(t.factions.valen.resources.dark).toBe(0);
+    expect(t.factions.ashen.resources.mana).toBe(37);
+    expect('dark' in t.factions.ashen.resources).toBe(false);
+    expect('dark' in t.factions.ashen.income).toBe(false);
   });
 });
 

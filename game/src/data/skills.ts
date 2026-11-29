@@ -37,6 +37,7 @@ export const PASSIVES: Record<PassiveId, PassiveDef> = {
   firemagic:    { name: 'Fire Magic', description: augmentText('firemagic', 1), icon: 'skills/firemagic.png' },
   whitemagic:   { name: 'White Magic', description: augmentText('whitemagic', 1), icon: 'skills/whitemagic.png' },
   healaura:     { name: 'Healing Aura', description: augmentText('healaura', 1), icon: 'skills/healaura.png' },
+  soulbinder:   { name: 'Soulbinder', description: augmentText('soulbinder', 1), icon: 'skills/soulbinder.png' },
 };
 
 export const ACTIVES: Record<ActiveId, ActiveSkillDef> = {
@@ -91,6 +92,8 @@ export const LEVEL_OPTIONS: SkillOptionDef[] = [
   S('passive_ironskin', 'Iron Skin', '+1 block (1 more per rank).', ['melee'], { kind: 'passive', passive: 'ironskin' }, 0.7),
   S('passive_fortify', 'Fortify', '+10% armor (10% more per rank) on any turn the unit has not moved.', ['melee', 'building', 'leader'], { kind: 'passive', passive: 'fortify' }, 0.8),
   S('passive_pathfinder', 'Pathfinder', 'Forest and hills cost 1 movement.', ['explore'], { kind: 'passive', passive: 'pathfinder' }, 0.9),
+  // Necromancy (DESIGN §2): a house-wide summon limit raised by the holder (bound units never learn it).
+  S('passive_soulbinder', 'Soulbinder', '+2 summon slots for the house while this unit lives (2 more per rank, up to 3 ranks).', ['magic', 'leader'], { kind: 'passive', passive: 'soulbinder', tech: 'necromancy' }, 0.9),
 
   // ── melee (Weapon Mastery) ──
   S('active_powerstrike', 'Power Strike', 'Active: next melee attack +15% damage, 15% more per rank (cd 3).', ['melee'], { kind: 'active', active: 'powerstrike', requires: MELEE }, 0.9),

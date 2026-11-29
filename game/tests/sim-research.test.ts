@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeTestState, makeTestUnit, makeTestBuilding, at } from './helpers';
 import {
   hasTech, availableTechs, canResearch, setResearch, progressResearch, itemUnlocked, buildingUnlocked,
-  presetUnlocked, resourceMult, techDamageMult, researchRemaining, techProgress, missingTechNeeds, needsResearchChoice } from '../src/sim/research';
+  presetUnlocked, resourceMult, killRewardMult, summonHealOf, techDamageMult, researchRemaining, techProgress, missingTechNeeds, needsResearchChoice } from '../src/sim/research';
 import { TECH_LIST, TECHS, techFor, techsOf } from '../src/data/research';
 
 describe('research', () => {
@@ -181,10 +181,14 @@ describe('research', () => {
     expect(canResearch(s, 'ashen', 'croprotation')).toMatch(/not for your house/);
     // Same place in the tree, same price; every house's tree is the same size.
     expect([TECHS.soulharvest.tier, TECHS.soulharvest.row, TECHS.soulharvest.cost]).toEqual([TECHS.croprotation.tier, TECHS.croprotation.row, TECHS.croprotation.cost]);
-    expect(techsOf('ashen')).toHaveLength(techsOf('valen').length);
-    expect(resourceMult(s, 'ashen', 'dark')).toBe(1);
+    // Its own necromancy (Necromancy, Bone Mending, Grave Legion, Mend the Bound): 39 techs to 35.
+    expect(techsOf('ashen')).toHaveLength(39);
+    expect(techsOf('valen')).toHaveLength(35);
+    // Soul Harvest multiplies kill rewards, not the mana of buildings.
+    expect(killRewardMult(s, 'ashen')).toBe(1);
     s.factions.ashen.techs.push('soulharvest');
-    expect(resourceMult(s, 'ashen', 'dark')).toBe(1.5);
+    expect(killRewardMult(s, 'ashen')).toBe(1.5);
+    expect(resourceMult(s, 'ashen', 'mana')).toBe(1);
   });
 
   it('the Thornwild research a quarter slower', () => {
@@ -206,5 +210,36 @@ describe('research', () => {
     expect(resourceMult(s, 'valen', 'research')).toBe(1.25);
     expect(resourceMult(s, 'valen', 'wood')).toBe(1);
     expect(techDamageMult(s, 'valen')).toBe(1.1);
+  });
+});
+
+describe('the Ashen necromancy techs (DESIGN §6)', () => {
+  it('fit the tree: Ashen only, prerequisites, a combined secondary tech, and no two techs of a house share a grid cell', () => {
+    for (const t of ['necromancy', 'bonemending', 'gravelegion', 'spell_mendbound'] as const) {
+      expect(techFor('ashen', t)).toBe(true);
+      expect(techFor('valen', t)).toBe(false);
+      expect(techFor('thorn', t)).toBe(false);
+    }
+    expect(TECHS.necromancy.requires).toEqual(['crystallore']);
+    expect(TECHS.bonemending.requires).toEqual(['necromancy']);
+    // Grave Legion: arcane (Necromancy) + civic (Masonry).
+    expect(TECHS.gravelegion.requires).toEqual(['necromancy', 'masonry']);
+    expect(new Set(TECHS.gravelegion.requires.map((r) => TECHS[r].branch)).size).toBe(2);
+    expect(TECHS.spell_mendbound.unlocksSpell).toBe('mendbound');
+    expect(TECHS.spell_mendbound.needs).toEqual([{ building: 'magetower' }]);
+    for (const f of ['valen', 'thorn', 'ashen'] as const) {
+      const cells = techsOf(f).map((t) => `${t.branch}:${t.tier}:${t.row}`);
+      expect(new Set(cells).size, f).toBe(cells.length);
+      // Every prerequisite is in the house's own tree.
+      for (const t of techsOf(f)) for (const r of t.requires) expect(techFor(f, r), `${f} ${t.id} needs ${r}`).toBe(true);
+    }
+  });
+
+  it('Bone Mending sets the summon heal; the bonuses sum over known techs', () => {
+    const s = makeTestState();
+    s.factions.ashen = { ...structuredClone(s.factions.thorn), id: 'ashen', techs: [] };
+    expect(summonHealOf(s, 'ashen')).toBe(0);
+    s.factions.ashen.techs.push('bonemending');
+    expect(summonHealOf(s, 'ashen')).toBe(5);
   });
 });

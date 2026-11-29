@@ -9,11 +9,11 @@ export type TerrainId =
   | 'swamp' | 'shallows' | 'water' | 'crystal' | 'ruins';
 export type DepositId = 'iron' | 'crystal' | 'stone' | 'fertile';
 /**
- * Every stock a house can hold. `honor` is the Thornwild's coin (it replaces gold for them) and `dark`
- * the Ashen Covenant's dark energy (from kills, spent on elite augments). DESIGN §2.
+ * Every stock a house can hold. `honor` is the Thornwild's coin (it replaces gold for them). The Ashen
+ * Covenant's dark energy is gone: kills, raising, promotion and elite augments all run on mana (DESIGN §2).
  */
-export type ResourceId = 'gold' | 'food' | 'wood' | 'stone' | 'iron' | 'crystal' | 'mana' | 'research' | 'honor' | 'dark';
-/** Undead elite augments, bought with dark energy (DESIGN §2): Unholy Vigor, Grave Might, Deadeye, Dark Wisdom. */
+export type ResourceId = 'gold' | 'food' | 'wood' | 'stone' | 'iron' | 'crystal' | 'mana' | 'research' | 'honor';
+/** Undead elite augments, bought with mana (DESIGN §2): Unholy Vigor, Grave Might, Deadeye, Dark Wisdom. */
 export type EliteId = 'vigor' | 'might' | 'deadeye' | 'wisdom';
 export type BuildingId =
   | 'castle' | 'house' | 'farm' | 'lumber' | 'quarry' | 'forge' | 'training'
@@ -32,7 +32,7 @@ export type PassiveId =
   | 'regeneration' | 'poison' | 'skirmisher' | 'pathfinder' | 'ironskin' | 'leadership'
   | 'harvester' | 'prospector' | 'manaspring' | 'scholar' | 'marksman' | 'berserker'
   | 'vampiric' | 'inspiring' | 'reflexes'
-  | 'fortify' | 'industrious' | 'firemagic' | 'whitemagic' | 'healaura';
+  | 'fortify' | 'industrious' | 'firemagic' | 'whitemagic' | 'healaura' | 'soulbinder';
 export type ActiveId =
   | 'powerstrike' | 'volley' | 'heal' | 'firebolt' | 'rally' | 'blink'
   | 'whirlwind' | 'recover'
@@ -46,8 +46,9 @@ export type TechId =
   | 'spell_summon' | 'spell_storm'
   | 'forestry' | 'metallurgy' | 'mentorship' | 'soulharvest'
   | 'archery' | 'ironworking' | 'mailsmithing' | 'steelworking' | 'enchanting'
-  | 'pyromancy' | 'rites';
-export type SpellId = 'heal' | 'bless' | 'fireball' | 'haste' | 'farsight' | 'summon' | 'storm';
+  | 'pyromancy' | 'rites'
+  | 'necromancy' | 'bonemending' | 'gravelegion' | 'spell_mendbound';
+export type SpellId = 'heal' | 'bless' | 'fireball' | 'haste' | 'farsight' | 'summon' | 'storm' | 'mendbound';
 export type PresetId =
   | 'commoner' | 'builder' | 'swordsman' | 'spearman' | 'archer' | 'knight'
   | 'apprentice' | 'battlemage' | 'whitemage' | 'militia';
@@ -230,8 +231,15 @@ export interface TechDef {
   unlocksBuildings?: BuildingId[];
   unlocksItems?: ItemId[];
   unlocksSpell?: SpellId;
-  /** levelOptions: extra options offered on every level-up of the house's units (Mentorship: a fourth). */
-  bonus?: { resource?: ResourceId; mult?: number; damageMult?: number; maxBuildingLevel?: number; levelOptions?: number };
+  /**
+   * levelOptions: extra options offered on every level-up of the house's units (Mentorship: a fourth).
+   * killMult: multiplies every kill reward the house earns (Soul Harvest). summonSlots: added to the
+   * house summon limit (Grave Legion). summonHeal: HP the house's summoned units mend each turn (Bone Mending).
+   */
+  bonus?: {
+    resource?: ResourceId; mult?: number; damageMult?: number; maxBuildingLevel?: number; levelOptions?: number;
+    killMult?: number; summonSlots?: number; summonHeal?: number;
+  };
   icon: string;
   /** Layout position in the research screen grid (column = tier, row within branch). */
   tier: number;
@@ -284,8 +292,15 @@ export interface FactionDef {
   researchMult?: number;
   /** Passives every unit of the house is born with (Thornwild: Regeneration). */
   innatePassives?: PassiveId[];
-  /** Base stats of the house's units other than the leader, when not the commoner's (undead: half). */
+  /**
+   * Body of the house's raised (bound) recruits, when it raises its dead (undead: the skeleton).
+   * Read through sim/summons raisesDead, never as a truthy test.
+   */
   unitBase?: UnitStats;
+  /** The house raises its dead (DESIGN §2): its recruits are bound skeletons, promoted into revenants. */
+  raisesDead?: true;
+  /** Summon slots the house holds on top of the base limit (sim/summons summonLimit; Ashen 12). */
+  summonSlots?: number;
   /** Poison never takes hold (undead). */
   poisonImmune?: boolean;
   leaderName: string;
@@ -366,7 +381,13 @@ export interface Unit {
   justSpawned?: boolean;
   /** Attacked, or used an attack-like action, this turn: movement is over; Haste and Rally cannot restore it. */
   moveEnded?: boolean;
-  summonTurns?: number;      // remaining life for summons
+  summonTurns?: number;      // remaining life for timed summons (they expire)
+  /**
+   * A bound unit (DESIGN §2): a summoned humanoid of a house that raises its dead (a skeleton). Not a
+   * monster and never expires: it carries gear, works and takes orders, but gains no XP, pays no upkeep
+   * and takes a summon slot (sim/summons). Promotion deletes it (a revenant).
+   */
+  bound?: true;
   kills: number;
   /** Guard anchor for neutral monsters. */
   home?: Hex;
@@ -383,7 +404,7 @@ export interface Unit {
   ranks?: Partial<Record<PassiveId | ActiveId, number>>;
   /** Damage per turn of the poison on this unit (Venom Blades rank of whoever poisoned it); absent = POISON_DAMAGE. */
   poisonDamage?: number;
-  /** Ranks of undead elite augments bought with dark energy (DESIGN §2); absent = none. */
+  /** Ranks of undead elite augments bought with mana (DESIGN §2); absent = none. */
   elite?: Partial<Record<EliteId, number>>;
 }
 
@@ -476,8 +497,10 @@ export type Action =
   | { type: 'levelup'; unit: UnitId; option: string }
   /** Set (or with null cancel) a standing order. Free: spends no movement or action. */
   | { type: 'order'; unit: UnitId; order: UnitOrder | null }
-  /** Undead: buy one rank of an elite augment with dark energy, on the castle or a mage tower. Free. */
+  /** Undead: buy one rank of an elite augment with mana, on the castle or a mage tower. Free. */
   | { type: 'empower'; unit: UnitId; elite: EliteId }
+  /** Undead: promote a bound skeleton into a revenant with mana, on the castle or a mage tower. Free. */
+  | { type: 'promote'; unit: UnitId }
   /** Change who a unit is (humans, DESIGN §4.9): any of its name, gender and looks. Free, changes no rule. */
   | { type: 'customize'; unit: UnitId; name?: string; gender?: Gender; look?: Appearance }
   | { type: 'endTurn'; faction: FactionId };
@@ -496,10 +519,12 @@ export type GameEvent =
   | { type: 'unitDied'; unit: UnitId; killer: UnitId | null; pos: Hex; faction: FactionId }
   | { type: 'unitDamaged'; unit: UnitId; amount: number; source: 'spell' | 'poison' | 'starvation' | 'skill' }
   | { type: 'unitHealed'; unit: UnitId; amount: number }
-  | { type: 'unitSpawned'; unit: UnitId; pos: Hex; reason: 'recruit' | 'summon' | 'monster' }
+  | { type: 'unitSpawned'; unit: UnitId; pos: Hex; reason: 'recruit' | 'summon' | 'monster' | 'raise' }
   | { type: 'unitEquipped'; unit: UnitId; item: ItemId | null; slot: EquipSlot }
   | { type: 'unitLeveled'; unit: UnitId; level: number }
   | { type: 'unitEmpowered'; unit: UnitId; elite: EliteId; rank: number }
+  /** A bound skeleton became a revenant (sim/elites promote). */
+  | { type: 'unitPromoted'; unit: UnitId }
   | { type: 'skillUsed'; unit: UnitId; skill: ActiveId; target?: Hex; targets?: UnitId[] }
   | { type: 'buildingStarted'; building: BuildingInstanceId }
   | { type: 'buildingProgress'; building: BuildingInstanceId; left: number }

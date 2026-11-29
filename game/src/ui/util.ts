@@ -11,6 +11,7 @@ import { MONSTERS } from '../data/factions';
 import { PRESETS } from '../data/presets';
 import { XP_CATEGORIES, XP_CATEGORY_NAMES } from '../data/skills';
 import { mainXpCategory } from '../sim/progression';
+import { BOUND_SLOTS } from '../sim/summons';
 
 /** URL of a file under public/assets ('ui/menu_bg.jpg'), honouring Vite's `base` (e.g. GitHub Pages' /<repo>/). */
 export function assetUrl(path: string): string {
@@ -48,10 +49,10 @@ export function safe<T>(fn: () => T, fallback: T): T {
 }
 
 // ───────────────────────────── state queries ─────────────────────────────
-export const RESOURCE_ORDER: ResourceId[] = ['gold', 'honor', 'food', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research', 'dark'];
+export const RESOURCE_ORDER: ResourceId[] = ['gold', 'honor', 'food', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research'];
 export const RESOURCE_NAMES: Record<ResourceId, string> = {
   gold: 'Gold', food: 'Food', wood: 'Wood', stone: 'Stone', iron: 'Iron', crystal: 'Crystal', mana: 'Mana', research: 'Research',
-  honor: 'Honor', dark: 'Dark energy',
+  honor: 'Honor',
 };
 export const XP_CATS: readonly XpCategory[] = XP_CATEGORIES;
 export const XP_NAMES: Record<XpCategory, string> = XP_CATEGORY_NAMES;
@@ -167,28 +168,52 @@ const PADDED_ITEM: ItemId = 'tunic';
 /**
  * Portrait keys for a humanoid body, best first: a commoner in the Padded Tunic shows
  * '<race>_padded'; a missing armoured portrait falls back to the plain commoner (a leader's to
- * the silhouette: no commoner face for a leader).
+ * the silhouette: no commoner face for a leader). A bound skeleton (DESIGN §2) tries its own art
+ * first, 'skeleton_<body>' then 'skeleton_padded', before the house's (render/units unitBodyKeys
+ * does the same for the models).
  */
-export function bodyPortraitKeys(race: string, body: string, bodyItem: ItemId | null | undefined): string[] {
+export function bodyPortraitKeys(race: string, body: string, bodyItem: ItemId | null | undefined, bound = false): string[] {
   if (body === 'leader') return [`${race}_leader`];
   const keys: string[] = [];
+  if (bound) keys.push(`skeleton_${body}`, 'skeleton_padded');
   if (body === 'commoner' && bodyItem === PADDED_ITEM) keys.push(`${race}_padded`);
   keys.push(`${race}_${body}`);
   if (body !== 'commoner') keys.push(`${race}_commoner`);
-  return keys;
+  return [...new Set(keys)];
 }
 
 /** Portrait keys for a unit, best first: '<race>_<body>' (see bodyPortraitKeys) or 'monster_<kind>'. */
 export function portraitKey(u: Unit, body: string): string[] {
   if (u.monster) return [`monster_${u.monster}`];
-  return bodyPortraitKeys(u.race, u.isLeader ? 'leader' : body, u.equipment?.body);
+  return bodyPortraitKeys(u.race, u.isLeader ? 'leader' : body, u.equipment?.body, !!u.bound);
 }
 
-/** Portrait keys for a recruit preset: the body its armour gives (none: commoner). */
-export function presetPortraitKeys(race: string, preset: PresetId): string[] {
+/** Portrait keys for a recruit preset: the body its armour gives (none: commoner); `bound` for a raised skeleton. */
+export function presetPortraitKeys(race: string, preset: PresetId, bound = false): string[] {
   const item = PRESETS[preset]?.items.find((i) => ITEMS[i]?.slot === 'body');
-  return bodyPortraitKeys(race, (item && ITEMS[item]?.body) || 'commoner', item);
+  return bodyPortraitKeys(race, (item && ITEMS[item]?.body) || 'commoner', item, bound);
 }
+
+/** "Level 3", or "Skeleton" for a bound unit, which never levels (DESIGN §2). */
+export function levelText(u: Pick<Unit, 'level' | 'bound'>): string {
+  return u.bound ? 'Skeleton' : `Level ${u.level}`;
+}
+
+/**
+ * A preset's card text for a bound skeleton raised as it: its items only, at level 1 with no perk
+ * (sim createUnit), so every sentence about the perk or its levels goes (the White Mage's poison
+ * cure and the spells its levels open come from White Magic, which a skeleton never gets).
+ */
+export function boundDescription(description: string, hasPerk: boolean): string {
+  if (!hasPerk) return description;
+  return description.split(/(?<=\.)\s+/).filter((x, i) => i === 0 || !/level|perk/i.test(x)).join(' ');
+}
+
+/** The pill text and tooltip of a bound unit: it takes summon slots and never learns (DESIGN §2). */
+export const BOUND_PILL = `Bound · ${BOUND_SLOTS} slot${BOUND_SLOTS === 1 ? '' : 's'} · cannot learn`;
+export const BOUND_HELP = `A bound skeleton: raised with mana, it takes ${BOUND_SLOTS} of your house's summon slots and pays no upkeep, `
+  + 'but it never gains experience or levels, and its Intellect is 0. It does not heal by resting. '
+  + 'Promote it into a Revenant on or next to your castle or a mage tower.';
 
 export function initials(name: string): string {
   const parts = name.replace(/[^\p{L}\s'-]/gu, ' ').split(/\s+/).filter(Boolean);

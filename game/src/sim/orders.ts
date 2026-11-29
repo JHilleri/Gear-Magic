@@ -1,7 +1,7 @@
 // Standing orders (DESIGN §4.10): a unit told to rest until healed, or to keep watch, stays where
 // it is (Tab passes it by) until the order is fulfilled, a hostile comes close, or it is attacked.
 // The order itself changes no rule: a still unit already rests (+REST_HEAL HP) and works its building.
-import type { FactionId, GameEvent, GameState, OrderEndReason, Unit, UnitOrder } from '../core/types';
+import type { FactionId, GameEvent, GameState, ItemId, OrderEndReason, Unit, UnitOrder } from '../core/types';
 import { hexDistance } from '../core/hex';
 import { aOrAn } from '../core/text';
 import { FACTIONS, MONSTERS } from '../data/factions';
@@ -9,6 +9,10 @@ import { isEnemy } from './state';
 import { effectiveStats } from './units';
 import { isVisible, unitSightRadius } from './visibility';
 import { isHumanFaction, logEvent } from './ruleutil';
+import { summonHealOf } from './research';
+import { isSummoned } from './summons';
+import { augmentRank } from '../data/ranks';
+import { ITEMS } from '../data/items';
 
 /** A resting unit wakes when a hostile it can see stands this close (hexes). */
 export const HEAL_ORDER_ALERT = 2;
@@ -22,7 +26,19 @@ export function canGiveOrder(state: GameState, unit: Unit, order: UnitOrder | nu
   if (order === null) return null;
   if (order !== 'heal' && order !== 'sentry') return 'Unknown order';
   if (order === 'heal' && unit.hp >= effectiveStats(state, unit).maxHp) return `${unit.name} is already at full health`;
+  if (order === 'heal' && !mendsWhileStill(state, unit)) return `${unit.name} does not mend by resting (summoned: needs Bone Mending or Regeneration)`;
   return null;
+}
+
+/**
+ * Does `unit` heal by itself, standing still? Anyone rests; a house's summoned unit neither rests nor
+ * heals in buildings (DESIGN §8, §4.10): it only mends through Bone Mending, Regeneration or an item
+ * that regenerates.
+ */
+export function mendsWhileStill(state: GameState, unit: Unit): boolean {
+  if (!isSummoned(unit) || unit.faction === 'neutral') return true;
+  if (summonHealOf(state, unit.faction) > 0 || augmentRank(unit, 'regeneration') > 0) return true;
+  return (Object.values(unit.equipment) as (ItemId | null)[]).some((it) => !!it && (ITEMS[it]?.regen ?? 0) > 0);
 }
 
 /** Set or clear the order. Free: no movement or action is spent, no event (the panel shows it). */
@@ -130,6 +146,12 @@ export function checkStandingOrders(state: GameState, faction: FactionId): GameE
     const foe = nearestSeenHostile(state, u, orderAlertRadius(state, u, order));
     if (foe) events.push(...endOrder(state, u, 'enemy', foe));
     else if (order === 'heal' && u.hp >= effectiveStats(state, u).maxHp) events.push(...endOrder(state, u, 'healed'));
+    else if (order === 'heal' && !mendsWhileStill(state, u)) {
+      // Its mending source is gone (a regenerating item taken off, a migrated skeleton): resting would
+      // never end. The order lapses with a warning (the HUD toasts it), not an orderEnded event.
+      delete u.order;
+      if (isHumanFaction(state, u.faction)) events.push(logEvent(state, `${u.name} no longer mends by resting and stops resting.`, 'warning', u.faction));
+    }
   }
   return events;
 }

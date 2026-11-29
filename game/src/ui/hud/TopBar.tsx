@@ -1,11 +1,13 @@
 // Top resource bar, round/faction banner and the screen buttons.
 import type { FactionId, GameState, ResourceId, Resources } from '../../core/types';
 import { BUILDINGS } from '../../data/buildings';
-import { FACTIONS } from '../../data/factions';
+import { FACTIONS, MONSTERS } from '../../data/factions';
 import { TECHS } from '../../data/research';
 import { buildingOutput, factionIncome, STARVATION_DAMAGE } from '../../sim/economy';
 import { buildingName, FIGHT_HONOR, KILL_REWARD, resourcesOf, unitUpkeep } from '../../sim/houses';
+import { killRewardMult } from '../../sim/research';
 import { manaCap } from '../../sim/spells';
+import { BOUND_SLOTS, raisesDead, summonLimitBreakdown, summonSlotsOf, summonSlotsUsed } from '../../sim/summons';
 import { Kbd, TipCard } from '../common';
 import { useUi } from '../ctx';
 import { Emblem, ResIcon, Sym } from '../icons';
@@ -59,6 +61,8 @@ function ResourceChip({ r, res, income, cap }: { r: ResourceId; res: Resources; 
     amount = t ? `${fmt(Math.floor(fs.researchProgress))}` : '—';
     sub = t ? `/${t.cost}` : null;
   } else amount = fmt(Math.floor(res[r] ?? 0));
+  // A house paid in mana for its kills (the Ashen Covenant, DESIGN §2), Soul Harvest included.
+  const killMana = r === 'mana' ? (KILL_REWARD[f]?.mana ?? 0) * safe(() => killRewardMult(s, f), 1) : 0;
   const low = r !== 'research' && r !== 'mana' && inc < 0 && (res[r] ?? 0) + inc * 2 < 0;
 
   const tipBody = () => {
@@ -82,7 +86,7 @@ function ResourceChip({ r, res, income, cap }: { r: ResourceId; res: Resources; 
         {r === 'honor' && <div class="tip-note t-dim">Won in every fight (+{FIGHT_HONOR} per orc in it, won or lost), for every kill (+{KILL_REWARD.thorn?.honor} per level of the victim, half for a monster), and by units working an Arena. Pays for everything gold buys elsewhere.</div>}
         {r === 'honor' && inc < 0 && <div class="t-bad tip-note">When honor runs out, every unit loses {STARVATION_DAMAGE} HP per turn.</div>}
         {r === 'mana' && (income.mana ?? 0) < 0 && <div class="t-bad tip-note">When mana runs out, every unit that draws it loses {STARVATION_DAMAGE} HP per turn.</div>}
-        {r === 'dark' && <div class="tip-note t-dim">Earned only by killing (+2 per level of the victim). Spent on elite augments for units standing on your castle or a mage tower.</div>}
+        {r === 'mana' && killMana > 0 && <div class="tip-note t-dim">Kills pay {fmt(killMana)} mana per level of the victim (up to the cap). Mana raises the dead, promotes them, buys elite augments and casts spells.</div>}
         {r === 'mana' && res.mana >= cap && <div class="t-warn tip-note">Mana is at its cap. Build Mage Towers to raise it.</div>}
       </TipCard>
     );
@@ -94,6 +98,67 @@ function ResourceChip({ r, res, income, cap }: { r: ResourceId; res: Resources; 
       <div class="res-nums">
         <span class="res-amount">{amount}{sub && <small>{sub}</small>}</span>
         <span class={cls('res-delta', inc > 0.05 ? 'up' : inc < -0.05 ? 'down' : 'flat')}>{signed(inc)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Where a house's summon slots go: the kinds of its summoned units, with their count and slots each. */
+function summonKinds(s: GameState, f: FactionId): { label: string; count: number; slots: number }[] {
+  const kinds = new Map<string, { count: number; slots: number }>();
+  for (const u of unitsOwned(s, f)) {
+    const slots = safe(() => summonSlotsOf(u), 0);
+    if (slots <= 0) continue;
+    const label = u.bound ? 'Skeleton' : (u.monster ? MONSTERS[u.monster]?.name : undefined) ?? 'Summon';
+    const k = kinds.get(label) ?? { count: 0, slots };
+    k.count++;
+    kinds.set(label, k);
+  }
+  return [...kinds.entries()].map(([label, k]) => ({ label, ...k }));
+}
+
+/**
+ * The house summon limit (DESIGN §2): slots in use / limit. Shown for a house that raises its dead,
+ * and for any house while a summon (a Stone Elemental) holds slots.
+ */
+function BoundChip({ s, f }: { s: GameState; f: FactionId }) {
+  const used = safe(() => summonSlotsUsed(s, f), 0);
+  const raises = safe(() => raisesDead(f), false);
+  if (used <= 0 && !raises) return null;
+  const lim = safe(() => summonLimitBreakdown(s, f), null);
+  if (!lim) return null;
+  const full = used >= lim.total;
+  const body = () => {
+    const kinds = summonKinds(s, f);
+    return (
+      <TipCard icon={<span class="res-sym"><Sym name="skull" /></span>} title="Summon limit" sub={`${fmt(used)} of ${fmt(lim.total)} slots bound`}>
+        <table class="breakdown">
+          <tbody>
+            {kinds.length === 0 && <tr><td class="t-dim">Nothing bound</td><td /></tr>}
+            {kinds.map((k) => <tr key={k.label}><td>{k.label} ×{k.count} <span class="t-dim">({k.slots} slot{k.slots === 1 ? '' : 's'} each)</span></td><td>{fmt(k.count * k.slots)}</td></tr>)}
+          </tbody>
+          <tfoot><tr><td>In use</td><td class={full ? 't-bad' : 't-good'}>{fmt(used)}</td></tr></tfoot>
+        </table>
+        <table class="breakdown">
+          <tbody>
+            <tr><td>Every house</td><td>{fmt(lim.base)}</td></tr>
+            {lim.house > 0 && <tr><td>{FACTIONS[f].name}</td><td>+{fmt(lim.house)}</td></tr>}
+            {lim.perks > 0 && <tr><td>Soulbinder ranks</td><td>+{fmt(lim.perks)}</td></tr>}
+            {lim.techs > 0 && <tr><td>Research</td><td>+{fmt(lim.techs)}</td></tr>}
+          </tbody>
+          <tfoot><tr><td>Limit</td><td>{fmt(lim.total)}</td></tr></tfoot>
+        </table>
+        <div class="tip-note t-dim">A skeleton takes {BOUND_SLOTS} slot{BOUND_SLOTS === 1 ? '' : 's'} and a {MONSTERS.elemental.name} {MONSTERS.elemental.slots ?? 1}. Nothing new is raised or summoned while the limit is full; over it (a Soulbinder fell), the newest skeletons fray and crumble.</div>
+        {full && raises && <div class="t-warn tip-note">The limit is full: promote skeletons into Revenants, research Grave Legion or learn Soulbinder to raise more.</div>}
+      </TipCard>
+    );
+  };
+  return (
+    <div class={cls('res-chip', 'res-bound', used > lim.total && 'res-low')} {...tip(body)}>
+      <span class="res-sym"><Sym name="skull" /></span>
+      <div class="res-nums">
+        <span class="res-amount">{fmt(used)}<small>/{fmt(lim.total)}</small></span>
+        <span class={cls('res-delta', full ? 'down' : 'flat')}>Bound</span>
       </div>
     </div>
   );
@@ -133,6 +198,7 @@ export function TopBar() {
     <div class="topbar panel">
       <div class="res-list">
         {safe(() => resourcesOf(f), RESOURCE_ORDER).map((r) => <ResourceChip key={r} r={r} res={fs.resources} income={income} cap={cap} />)}
+        <BoundChip s={s} f={f} />
       </div>
       <div class={cls('round-banner', mine && 'mine')} style={{ '--fc': curDef.color, '--fa': curDef.accent } as Record<string, string>}>
         <span class="round-num"><small>Round</small>{over ? s.round : tv.round}</span>

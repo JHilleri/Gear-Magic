@@ -4,8 +4,13 @@ import type { PresetDef, PresetId, ResourceCost, UnitStats } from '../core/types
 export const COMMONER_COST: ResourceCost = { gold: 15, food: 5 };
 
 export const COMMONER_STATS: UnitStats = { maxHp: 30, str: 4, dex: 4, int: 3, armor: 0, block: 0, mov: 5, vis: 4 };
-/** The Ashen Covenant's risen dead (every unit but the leader): half the commoner's hit points and attributes. */
-export const UNDEAD_STATS: UnitStats = { maxHp: 15, str: 2, dex: 2, int: 2, armor: 0, block: 0, mov: 5, vis: 4 };
+/**
+ * The Ashen Covenant's raised skeletons (bound units, DESIGN §2): two thirds of the commoner's hit
+ * points, a little less Strength and Dexterity, and mindless (Intellect 0, the house's Intellect mod
+ * skipped); they never level, so they stay this frail. A revenant promoted from
+ * one gets the commoner's body and every house mod.
+ */
+export const SKELETON_STATS: UnitStats = { maxHp: 20, str: 3, dex: 3, int: 0, armor: 0, block: 0, mov: 5, vis: 4 };
 export const LEADER_STATS: UnitStats = { maxHp: 46, str: 6, dex: 5, int: 5, armor: 10, block: 1, mov: 5, vis: 5 };
 
 /** Every leader starts at level 2 knowing how to lead: the base perk of the command branch. */

@@ -139,7 +139,7 @@ export function createPortraitRenderer(renderer: THREE.WebGLRenderer, assets: As
   return (u, body, opts = {}) => {
     if (u.monster || !u.look || !u.gender) return null;
     const unifiedKey = u.race === 'human' ? availableUnifiedBody(assets, u.gender) : null;
-    const keys = unifiedKey ? [unifiedKey] : unitBodyKeys(u.race, body, u.equipment?.body, u.gender);
+    const keys = unifiedKey ? [unifiedKey] : unitBodyKeys(u.race, body, u.equipment?.body, u.gender, !!u.bound);
     const key = firstAvailable(keys, (k) => !!assets.skinned(k));
     if (!key) return null;
     const l = u.look;

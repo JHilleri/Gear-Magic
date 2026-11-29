@@ -1,11 +1,12 @@
 // Pure UI helpers (formatting, XP segments, equipment deltas, roles).
 import { describe, expect, it } from 'vitest';
 import {
-  addCost, costEntries, equipDelta, fmt, initials, optionError, pct, presetTechs, safe, selectedUnitId, signed, statDelta, unitAtHex, unitRole, viewerOf,
+  addCost, BOUND_PILL, boundDescription, costEntries, equipDelta, fmt, initials, levelText, optionError, pct, presetTechs, safe, selectedUnitId, signed, statDelta, unitAtHex, unitRole, viewerOf,
   xpSegments,
 } from '../src/ui/util';
 import type { UiState } from '../src/game/store';
 import { FACTIONS, factionPerks } from '../src/data/factions';
+import { PRESETS } from '../src/data/presets';
 import { at, makeTestState, makeTestUnit } from './helpers';
 
 const baseUi = (p: Partial<UiState> = {}): UiState => ({
@@ -103,5 +104,25 @@ describe('option errors (build / recruit menus)', () => {
     expect(optionError(opts, (o) => o.building === 'quarry', true)).toBe('Cannot be built on Grassland');
     expect(optionError(opts, (o) => o.building === 'mine', true)).toBe('Unavailable');
     expect(optionError(opts, (o) => o.building === 'farm', false)).toBe('Not your turn');
+  });
+});
+
+describe('bound units (DESIGN §2)', () => {
+  it('a skeleton shows its slot in place of a level', () => {
+    const s = makeTestState(8, 8);
+    const plain = makeTestUnit(s, 'valen', at(1, 1), { level: 3 });
+    const bound = makeTestUnit(s, 'valen', at(2, 1), { bound: true });
+    expect(levelText(plain)).toBe('Level 3');
+    expect(levelText(bound)).toBe('Skeleton');
+    expect(BOUND_PILL).toBe('Bound · 1 slot · cannot learn');
+  });
+
+  it('a preset raised as a skeleton is described by its items, not the perk it never gets', () => {
+    const wm = PRESETS.whitemage;
+    expect(boundDescription(wm.description, (wm.perks ?? []).length > 0)).toBe('Wand and robe.');
+    const sw = PRESETS.swordsman;
+    expect(boundDescription(sw.description, true)).toBe('Sword and padded tunic. Solid line infantry.');
+    // a preset without a perk keeps its whole text
+    expect(boundDescription(PRESETS.builder.description, false)).toBe(PRESETS.builder.description);
   });
 });

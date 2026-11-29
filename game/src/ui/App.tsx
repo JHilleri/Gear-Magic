@@ -23,6 +23,7 @@ import { SettingsModal } from './modals/Settings';
 import { SpellbookModal } from './modals/Spellbook';
 import { UnitSheetModal } from './modals/UnitSheet';
 import { EmpowerModal } from './modals/Empower';
+import { PromoteModal } from './modals/Promote';
 import { CustomizeModal } from './modals/Customize';
 import { LoadingScreen, NewGameModal, TitleScreen, useImage } from './screens/Screens';
 import { hideTip, TooltipLayer } from './tooltip';
@@ -30,7 +31,7 @@ import { assetUrl, cls, viewerOf } from './util';
 import './styles.css';
 
 /** Modals that need a running game. */
-const GAME_MODALS = new Set<ModalId>(['research', 'spellbook', 'forge', 'recruit', 'levelup', 'equip', 'build', 'end', 'unitsheet', 'empower', 'customize']);
+const GAME_MODALS = new Set<ModalId>(['research', 'spellbook', 'forge', 'recruit', 'levelup', 'equip', 'build', 'end', 'unitsheet', 'empower', 'promote', 'customize']);
 
 function ModalHost() {
   const { store } = useUi();
@@ -52,6 +53,7 @@ function ModalHost() {
     case 'end': return <EndModal />;
     case 'unitsheet': return <UnitSheetModal />;
     case 'empower': return <EmpowerModal />;
+    case 'promote': return <PromoteModal />;
     case 'customize': return <CustomizeModal />;
     default: return null;
   }

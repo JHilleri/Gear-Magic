@@ -16,6 +16,7 @@ import {
 import { buildingUnlocked, hasTech, itemUnlocked, missingTechNeeds, presetUnlocked } from '../research';
 import { TECH_LIST } from '../../data/research';
 import { canBuildWith, costValue } from '../units';
+import { BOUND_SLOTS, raisesDead, summonRoomError } from '../summons';
 import { isOperational } from '../state';
 import { buildingOn, unitOn } from '../ruleutil';
 import {
@@ -26,13 +27,18 @@ import { moveToward } from './movement';
 import { getStrategy } from './strategy';
 import { attackersOn, exposureAt } from './threat';
 import type { BuildTask, Ctx, Track } from './types';
-import { attempt, claim, claimedByOther, incomeOf, isHeldSite, reachOf } from './util';
+import { attempt, claim, claimedByOther, incomeOf, intOnly, isHeldSite, isMindless, reachOf } from './util';
 
 const RES: ResourceId[] = ['gold', 'food', 'wood', 'stone', 'iron', 'crystal', 'mana'];
 /** Kept back for an emergency recruit (castle defence) unless the castle is actually threatened. */
 /** Kept back for an emergency recruit (in the house's own resources: defenseReserve). */
 const DEFENSE_RESERVE: ResourceCost = { gold: 15, food: 5 };
-const defenseReserve = (ctx: Ctx): ResourceCost => factionCost(ctx.f, DEFENSE_RESERVE);
+/** A house that raises its dead keeps the mana of one raise as well (DESIGN §2). */
+const defenseReserve = (ctx: Ctx): ResourceCost => {
+  const r = factionCost(ctx.f, DEFENSE_RESERVE);
+  if (raisesDead(ctx.f)) r.mana = (r.mana ?? 0) + (FACTIONS[ctx.f].recruitCost.mana ?? 0);
+  return r;
+};
 /** A finished building of ours that yields only while worked (the orc Arena) stands empty. */
 function emptyArena(ctx: Ctx): boolean {
   return ctx.own.some((b) => workedOnly(b.type, ctx.f) && isOperational(b) && !unitOn(ctx.s, b.pos));
@@ -120,8 +126,9 @@ export function desiredQueue(ctx: Ctx): BuildingId[] {
     // Recruits and most gear cost gold (honor for orcs): demand grows with the army.
     gold: fdef.coin === 'gold' && res.gold < 60 && inc.gold < 12 + s.round / 5,
     honor: fdef.coin === 'honor' && res.honor < 60 && inc.honor < 8 + s.round / 5,
-    // The undead pay their host's upkeep in mana.
-    mana: !fdef.eats && inc.mana < 2 + ctx.military.length * (fdef.upkeep.mana ?? 0),
+    // The undead pay their revenants' upkeep in mana (factionIncome already nets it), and raise,
+    // promote and empower with it too (DESIGN §2): a little more headroom than the upkeep alone.
+    mana: !fdef.eats && inc.mana < (raisesDead(f) ? 3 : 2),
     iron: res.iron < 20,
   };
   const more = (t: BuildingId, max: number) => want(t, Math.min(max, (c[t] ?? 0) + (planned[t] ?? 0) + 1));
@@ -602,13 +609,15 @@ export function builderMovePhase(ctx: Ctx): Action | null {
       if (a) return a;
       continue;
     }
-    // Idle: work the most valuable building (+50% output) that nobody occupies.
+    // Idle: work the most valuable building (+50% output) that nobody occupies. A mindless
+    // skeleton adds nothing to what Intellect drives (research, gold, mana): not those.
+    const mindless = isMindless(ctx, u);
     let best: Building | null = null;
     let bv = -Infinity;
     for (const b of ctx.own) {
       if (!functional(b)) continue;
       const pr = WORK_PRIORITY[b.type];
-      if (!pr) continue;
+      if (!pr || (mindless && intOnly(b.type, ctx.f))) continue;
       // A tower is a mage's post (spell reach): a builder only works it while no mage could.
       if (b.type === 'magetower' && ctx.military.some((m) => trackOf(m) === 'mage' && !isTowerPost(ctx, m))) continue;
       const occ = unitOn(s, b.pos);
@@ -666,6 +675,12 @@ export function wantedTracks(ctx: Ctx): Track[] {
     .map((t) => ({ t, v: ((comp[t] ?? 0) / sum) * (total + 1) - (counts[t] ?? 0) }))
     .sort((a, b) => b.v - a.v || a.t.localeCompare(b.t))
     .map((x) => x.t);
+  // A house that raises its dead promotes its mages from skeletons, one at a time (undead.ts):
+  // while a bound mage waits for its promotion, nobody else is armed for the mage track.
+  if (raisesDead(ctx.f) && ctx.military.some((u) => u.bound
+    && (trackOf(u) === 'mage' || (trackOf(u) === 'none' && strat.tracks.get(u.id) === 'mage')))) {
+    return order.filter((t) => t !== 'mage');
+  }
   // A tower (standing or rising) without its channeler: the next recruit is a mage, whatever
   // the mix says.
   if (order.includes('mage') && channelersShort(ctx) > 0) return ['mage', ...order.filter((t) => t !== 'mage')];
@@ -857,7 +872,8 @@ function presetFlavor(ctx: Ctx, p: PresetId): number {
   switch (ctx.f) {
     case 'valen': return p === 'knight' ? 4 : p === 'archer' ? 1 : p === 'swordsman' ? 1 : 0;
     case 'thorn': return p === 'swordsman' ? -2 : p === 'spearman' ? 1 : p === 'knight' ? -1 : 0;
-    case 'ashen': return p === 'battlemage' ? 4 : p === 'apprentice' ? 2 : p === 'spearman' ? 1 : 0;
+    // Skeletons take up the weapon presets (their mages come from promotion): spears first.
+    case 'ashen': return p === 'spearman' ? 2 : p === 'swordsman' ? 1 : 0;
   }
   return 0;
 }
@@ -868,6 +884,7 @@ export function recruitPhase(ctx: Ctx): Action | null {
   if (!sites.length) return null;
   const strat = getStrategy(ctx);
   const emergency = strat.castleThreat > 0;
+  const bound = raisesDead(ctx.f);
 
   // Builders first: the economy is the backbone (unless the castle is under attack). A house
   // with no builder at all can neither build nor mine iron: that one comes first whatever happens
@@ -880,7 +897,7 @@ export function recruitPhase(ctx: Ctx): Action | null {
     // The economy reserve already keeps the forge's iron back (spendable 'builder').
     const budget = noBuilder ? { ...ctx.fs.resources } : spendable(ctx, 'builder');
     const cost = presetCost('builder', ctx.f);
-    if (canAfford(budget, cost) && upkeepOk(ctx, noBuilder)) {
+    if (canAfford(budget, cost) && (bound || upkeepOk(ctx, noBuilder))) {
       const order = sites.filter((b) => BUILDINGS[b.type].recruits!.includes('builder'))
         .sort((a, b) => (a.type === 'castle' ? 1 : 0) - (b.type === 'castle' ? 1 : 0) || a.id - b.id);
       for (const b of order) {
@@ -893,8 +910,11 @@ export function recruitPhase(ctx: Ctx): Action | null {
   // A tower still short of its channeler may take one recruit over the target (its mage).
   const cap = (emergency ? strat.armyTarget + 3 : strat.armyTarget) + (channelersShort(ctx) > 0 ? 1 : 0);
   // Summoned elementals crumble within 8 turns: they do not fill a recruit's place.
-  if (ctx.military.filter((u) => !u.summonTurns).length >= cap) return null;
-  if (!upkeepOk(ctx, emergency)) return null;
+  if (ctx.military.filter((u) => u.summonTurns === undefined).length >= cap) return null;
+  // A house that raises its dead (DESIGN §2): every recruit is a bound skeleton, upkeep-free but
+  // limited by the house summon limit (strategy's armyTarget follows the free slots).
+  if (bound && summonRoomError(s, ctx.f, BOUND_SLOTS)) return null;
+  if (!bound && !upkeepOk(ctx, emergency)) return null;
   const budget: Resources = emergency ? { ...ctx.fs.resources } : spendable(ctx, 'recruit');
   // Even in an emergency the last builder's replacement tools are kept (no iron income).
   if (emergency && ctx.builders.length <= 1 && !ironIncome(ctx)) subtract(budget, ITEMS.stonetools.cost);
@@ -915,6 +935,8 @@ export function recruitPhase(ctx: Ctx): Action | null {
       const cost = presetCost(p, ctx.f);
       if (!canAfford(budget, cost)) continue;
       const tr = trackOfItem(PRESETS[p].items.find((i) => ITEMS[i].slot === 'main'));
+      // Never a skeleton mage (mindless, Int 0): the house's mages are promoted (undead.ts).
+      if (bound && tr === 'mage') continue;
       consider({ type: 'recruit', site: site.id, preset: p },
         loadoutQuality(PRESETS[p].items) + rank(tr) + presetFlavor(ctx, p) - costValue(cost) * 0.12);
     }

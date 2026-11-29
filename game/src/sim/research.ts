@@ -139,16 +139,20 @@ export function buildingUnlocked(state: GameState, faction: FactionId, building:
 export function presetUnlocked(state: GameState, faction: FactionId, preset: PresetId): boolean {
   const def = PRESETS[preset];
   if (!def) return false;
-  return presetTechs(preset).every((t) => hasTech(state, faction, t));
+  return presetTechs(preset, !!FACTIONS[faction]?.raisesDead).every((t) => hasTech(state, faction, t));
 }
 
-/** Every tech a preset needs: its items' and its starting perks' (once each, items first). */
-export function presetTechs(preset: PresetId): TechId[] {
+/**
+ * Every tech a preset needs: its items' and its starting perks' (once each, items first).
+ * `itemsOnly`: the items' alone, for a house that raises its dead (DESIGN §2): its recruits are bound
+ * skeletons that get the preset's items and never its perks, so the perks' techs do not gate them.
+ */
+export function presetTechs(preset: PresetId, itemsOnly = false): TechId[] {
   const def = PRESETS[preset];
   const out: TechId[] = [];
   const add = (t: TechId | null | undefined) => { if (t && !out.includes(t)) out.push(t); };
   for (const it of def.items) add(ITEMS[it].unlock);
-  for (const p of def.perks ?? []) add(LEVEL_OPTION_BY_ID[p]?.tech);
+  if (!itemsOnly) for (const p of def.perks ?? []) add(LEVEL_OPTION_BY_ID[p]?.tech);
   return out;
 }
 
@@ -163,6 +167,20 @@ export function resourceMult(state: GameState, faction: FactionId, resource: str
   }
   if (resource === 'research') m *= FACTIONS[faction]?.researchMult ?? 1;
   return m;
+}
+
+/** Multiplier on every kill reward house `faction` earns (Soul Harvest: ×1.5), the product of its techs' killMult. */
+export function killRewardMult(state: GameState, faction: FactionId): number {
+  let m = 1;
+  for (const t of state.factions[faction]?.techs ?? []) m *= TECHS[t]?.bonus?.killMult ?? 1;
+  return m;
+}
+
+/** HP the summoned units of house `faction` mend at their turn start (Bone Mending: 5), summed over its techs. */
+export function summonHealOf(state: GameState, faction: FactionId): number {
+  let n = 0;
+  for (const t of state.factions[faction]?.techs ?? []) n += TECHS[t]?.bonus?.summonHeal ?? 0;
+  return n;
 }
 
 /** Options a level-up offers a unit of `faction`: 3, plus the house's research (Mentorship: 4). The wilds get 3. */

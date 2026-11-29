@@ -154,7 +154,7 @@ function symbolFor(cat: string, name: string): Sym | null {
   if (SYMBOLS[name]) return SYMBOLS[name];
   const stem = name.replace(/^(stat|eff|passive|active)_/, '');
   const byStem: Record<string, string> = {
-    str: 'fist', dex: 'ranged', int: 'magic', hp: 'heart', armor: 'shield', block: 'shield', mov: 'boot', vis: 'eye', reflexes: 'sword', honor: 'skull', dark: 'magic',
+    str: 'fist', dex: 'ranged', int: 'magic', hp: 'heart', armor: 'shield', block: 'shield', mov: 'boot', vis: 'eye', reflexes: 'sword', honor: 'skull',
     attack: 'melee', ranged: 'ranged', magic: 'magic', farming: 'farm', building: 'hammer', mining: 'mine', gathering: 'lumber',
     trade: 'gold', regeneration: 'heart', poison: 'poison', ironskin: 'shield', fortify: 'shield', heal: 'heart',
     firebolt: 'magic', fireball: 'magic', volley: 'ranged', powerstrike: 'sword', marksman: 'ranged', berserker: 'axe',
@@ -167,6 +167,9 @@ function symbolFor(cat: string, name: string): Sym | null {
     mentorship: 'star', soulharvest: 'skull', archery: 'ranged', ironworking: 'sword', mailsmithing: 'plate', steelworking: 'sword', enchanting: 'magic', pyromancy: 'magic', rites: 'star',
     forestry: 'lumber', metallurgy: 'iron', stonetools: 'tools', club: 'melee', woodshield: 'shield', mail: 'plate', steelsword: 'sword', runesword: 'sword',
     horsemanship: 'horse', tactics: 'training', crystallore: 'crystal', arcana: 'magetower', wandcraft: 'wand', jewelcraft: 'ring',
+    // the undead (DESIGN §2): no PNGs yet
+    necromancy: 'skull', soulbinder: 'skull', gravelegion: 'skull', skeleton: 'skull', bound: 'skull', raise: 'skull',
+    bonemending: 'heart', mendbound: 'heart', promote: 'upgrade', revenant: 'upgrade',
   };
   if (cat === 'spells' && name === 'heal') return SYMBOLS.heart;
   if (byStem[stem] && SYMBOLS[byStem[stem]]) return SYMBOLS[byStem[stem]];

@@ -1,5 +1,5 @@
 import type { FactionDef, FactionId, MonsterKind, ResourceCost, TechId, UnitStats } from '../core/types';
-import { UNDEAD_STATS } from './presets';
+import { SKELETON_STATS } from './presets';
 
 export const FACTIONS: Record<FactionId, FactionDef> = {
   valen: {
@@ -35,13 +35,14 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   ashen: {
     id: 'ashen', name: 'Ashen Covenant', race: 'undead', color: '#8a4fd6', accent: '#9aa0a6',
     statMods: { int: 2, armor: 5 }, magicMult: 1.1, leaderName: 'Lich-Lord Morvain',
-    // Gold and mana, no food: many cheap half-strength dead, a few elites raised with dark energy (DESIGN §2).
-    coin: 'gold', eats: false, upkeep: { mana: 0.5 }, recruitCost: { gold: 8 },
-    unitBase: UNDEAD_STATS, poisonImmune: true,
+    // Gold and mana, no food: many cheap bound skeletons raised with mana, a few revenants promoted
+    // from them (DESIGN §2). Skeletons take summon slots (summonSlots on top of SUMMON_BASE) and pay no upkeep.
+    coin: 'gold', eats: false, upkeep: { mana: 0.5 }, recruitCost: { mana: 5, gold: 2 },
+    unitBase: SKELETON_STATS, raisesDead: true, summonSlots: 12, poisonImmune: true,
     unitNames: ['Vesper', 'Grimwald', 'Sorrow', 'Malek', 'Ilse', 'Mortis', 'Caskel', 'Nyx', 'Revna', 'Thane', 'Ossian', 'Lethe', 'Hollow', 'Vael', 'Duskan', 'Sepulka'],
     emblem: 'emblems/ashen.png',
     startingTechs: ['crystallore'],
-    researchPriority: ['crystallore', 'writing', 'mining', 'soulharvest', 'arcana', 'pyromancy', 'spell_fireball', 'wandcraft', 'ironworking', 'rites', 'spell_heal', 'jewelcraft', 'spell_summon', 'tanning', 'polearms', 'masonry', 'spell_farsight', 'shieldcraft', 'archery', 'spell_storm', 'scholarship', 'guilds', 'mentorship', 'architecture', 'steelworking', 'enchanting', 'mailsmithing', 'spell_bless', 'spell_haste', 'platesmithing', 'metallurgy', 'forestry', 'horsemanship', 'tactics', 'grandarchitecture'],
+    researchPriority: ['crystallore', 'writing', 'mining', 'soulharvest', 'necromancy', 'arcana', 'bonemending', 'masonry', 'gravelegion', 'pyromancy', 'spell_fireball', 'wandcraft', 'ironworking', 'rites', 'spell_heal', 'spell_mendbound', 'jewelcraft', 'spell_summon', 'tanning', 'polearms', 'spell_farsight', 'shieldcraft', 'archery', 'spell_storm', 'scholarship', 'guilds', 'mentorship', 'architecture', 'steelworking', 'enchanting', 'mailsmithing', 'spell_bless', 'spell_haste', 'platesmithing', 'metallurgy', 'forestry', 'horsemanship', 'tactics', 'grandarchitecture'],
     flavor: 'Revenants bound by the Covenant of Ash, hungering for the living crystal.',
   },
   neutral: {
@@ -76,7 +77,7 @@ export function factionPerks(def: FactionDef, techName: (t: TechId) => string = 
   if (def.innatePassives?.includes('regeneration')) out.push('Every unit regenerates (opens Second Wind)');
   if (def.innatePassives?.includes('industrious')) out.push('Every unit is Industrious: +25% work in buildings, opens the civil trades');
   if (def.researchMult && def.researchMult !== 1) out.push(`${def.researchMult > 1 ? '+' : '−'}${Math.round(Math.abs(def.researchMult - 1) * 100)}% research`);
-  if (def.unitBase) out.push('Cheap units at half strength; elites raised with dark energy');
+  if (def.raisesDead) out.push('Raises the dead with mana: bound skeletons, promoted into revenants');
   if (def.poisonImmune) out.push('Immune to poison');
   if (def.startingUnits?.length) out.push(`Starts with a warband of ${def.startingUnits.length}`);
   for (const t of def.startingTechs ?? []) out.push(`Starts with ${techName(t)}`);
@@ -85,7 +86,7 @@ export function factionPerks(def: FactionDef, techName: (t: TechId) => string = 
 
 /** "1 food, 0.5 honor" (the house's upkeep in words). */
 export function upkeepText(c: ResourceCost): string {
-  const parts = Object.entries(c).filter(([, v]) => v).map(([k, v]) => `${v} ${k === 'dark' ? 'dark energy' : k}`);
+  const parts = Object.entries(c).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`);
   return parts.length ? parts.join(', ') : 'none';
 }
 
@@ -96,6 +97,8 @@ export interface MonsterDef {
   attack: { kind: 'melee' | 'ranged' | 'magic'; name: string; base: number; strikes: number; range: number };
   level: number;
   passives?: ('poison' | 'regeneration' | 'skirmisher')[];
+  /** Summon slots it takes when summoned by a house (sim/summons summonSlotsOf; default 1). */
+  slots?: number;
   description: string;
 }
 
@@ -103,5 +106,5 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   wolf:      { kind: 'wolf', name: 'Grey Wolf', level: 1, stats: { maxHp: 28, str: 4, dex: 2, int: 0, armor: 0, block: 0, mov: 7, vis: 5 }, attack: { kind: 'melee', name: 'Fangs', base: 5, strikes: 2, range: 1 }, passives: ['skirmisher'], description: 'Hunts in packs near the ruins.' },
   spider:    { kind: 'spider', name: 'Giant Spider', level: 2, stats: { maxHp: 38, str: 5, dex: 4, int: 0, armor: 5, block: 1, mov: 5, vis: 4 }, attack: { kind: 'melee', name: 'Venom Bite', base: 6, strikes: 2, range: 1 }, passives: ['poison'], description: 'Its bite poisons.' },
   golem:     { kind: 'golem', name: 'Ruin Golem', level: 3, stats: { maxHp: 64, str: 8, dex: 0, int: 0, armor: 20, block: 3, mov: 3, vis: 3 }, attack: { kind: 'melee', name: 'Stone Fist', base: 11, strikes: 2, range: 1 }, passives: ['regeneration'], description: 'Ancient guardian of the ruins.' },
-  elemental: { kind: 'elemental', name: 'Stone Elemental', level: 0, stats: { maxHp: 54, str: 6, dex: 0, int: 0, armor: 15, block: 2, mov: 4, vis: 3 }, attack: { kind: 'melee', name: 'Boulder Fist', base: 9, strikes: 2, range: 1 }, description: 'Summoned earth spirit. Crumbles after 8 turns.' },
+  elemental: { kind: 'elemental', name: 'Stone Elemental', level: 0, stats: { maxHp: 54, str: 6, dex: 0, int: 0, armor: 15, block: 2, mov: 4, vis: 3 }, attack: { kind: 'melee', name: 'Boulder Fist', base: 9, strikes: 2, range: 1 }, slots: 3, description: 'Summoned earth spirit. Crumbles after 8 turns. Takes 3 summon slots.' },
 };

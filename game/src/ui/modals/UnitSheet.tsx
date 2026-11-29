@@ -4,7 +4,7 @@
 // beasts) open read-only, without the stockpile.
 import { describeAppearance } from '../../data/appearance';
 import type { ComponentChildren } from 'preact';
-import type { EquipSlot, GameState, Unit, UnitStats } from '../../core/types';
+import type { EquipSlot, GameState, ResourceId, Unit, UnitStats } from '../../core/types';
 import { BUILDINGS } from '../../data/buildings';
 import { FACTIONS, MONSTERS, upkeepText } from '../../data/factions';
 import { FISTS_ATTACK, ITEMS } from '../../data/items';
@@ -14,8 +14,10 @@ import { TECHS } from '../../data/research';
 import { TERRAIN } from '../../data/terrain';
 import { dutyOf } from '../../game/duty';
 import { poisonOn, tileDefense } from '../../sim/combat';
-import { ELITE_ORDER } from '../../sim/houses';
+import { baseOutput, ELITE_ORDER } from '../../sim/houses';
 import { ELITE_UPKEEP, ELITES } from '../../data/elites';
+import { PROMOTE_COST, promoteError } from '../../sim/elites';
+import { formatCost } from '../../sim/economy';
 import { rankedName } from '../../data/ranks';
 
 const STAT_NAMES_SHORT = { maxHp: 'max HP', str: 'Strength', dex: 'Dexterity', int: 'Intellect', armor: 'armor', block: 'block', mov: 'movement', vis: 'vision' } as const;
@@ -29,11 +31,11 @@ import { useUi } from '../ctx';
 import { Emblem, Icon, KindIcon, Portrait, Sym } from '../icons';
 import {
   armoryNames, attackLines, augmentCount, augmentsOf, BUFF_INFO, fmtMult, kindSummary, levelHistory, optionsFavouredBy, STAT_HELP, statRows,
-  stockpileRows, TONE_LABEL, workerBonusText, XP_SOURCES, xpRows, type AttackLine, type StatRow, type XpRow,
+  INT_DRIVEN, isMindless, resourceList, stockpileRows, TONE_LABEL, workerBonusText, workYield, XP_SOURCES, xpRows, type AttackLine, type StatRow, type XpRow,
 } from '../sheet';
 import { tip } from '../tooltip';
 import {
-  buildingAtHex, cls, fmt, hexVisible, isComplete, isMyTurn, pct, portraitKey, safe, selectedUnitId, SLOT_EMPTY_SYM, tileAt,
+  BOUND_HELP, BOUND_PILL, buildingAtHex, cls, fmt, hexVisible, levelText, isComplete, isMyTurn, pct, portraitKey, safe, selectedUnitId, SLOT_EMPTY_SYM, tileAt,
   unitById, unitRole, unitsOwned, viewerOf, XP_NAMES, xpSegments,
 } from '../util';
 import { itemSummary } from './Forge';
@@ -92,12 +94,25 @@ function Hero({ s, u, own, stats }: { s: GameState; u: Unit; own: boolean; stats
   const hereDef = here ? BUILDINGS[here.type] : null;
   const terrain = TERRAIN[tileAt(s, u.pos)?.terrain ?? 'grass'];
   const works = !!here && safe(() => workerOf(s, here), null)?.id === u.id;
+  // What it really adds there (economy.workerResourceMult): a mindless skeleton adds nothing to the
+  // output Intellect drives, so a castle or library it stands on yields as if unworked.
+  const workRes = works ? (Object.entries(safe(() => baseOutput(here!.type, here!.owner), hereDef!.output)) as [ResourceId, number | undefined][])
+    .filter(([, v]) => (v ?? 0) > 0).map(([k]) => k) : [];
+  const wy = works ? workYield(u, workRes) : null;
+  const workBase = safe(() => workerMult(u), BARE_WORKER_MULT);
+  const mindless = isMindless(stats);
+  const workValue = wy ? (wy.live.length ? (wy.lo === wy.hi ? fmtMult(wy.hi) : `${fmtMult(wy.lo)}–${fmtMult(wy.hi)}`) : fmtMult(1)) : fmtMult(workBase);
+  const workNote = wy
+    ? (wy.dead.length ? ` Mindless (Intellect ${fmt(stats.int)}): it adds nothing to ${resourceList(wy.dead)}, which Intellect drives${wy.live.length ? '' : ', so the building yields as if unworked'}.` : '')
+    : mindless ? ` Mindless (Intellect ${fmt(stats.int)}): it adds nothing to ${resourceList(INT_DRIVEN)}, which Intellect drives.` : '';
   const defense = safe(() => tileDefense(s, u, u.pos), terrain?.defense ?? 0);
   return (
     <div class="us-hero" style={{ '--fc': fd.color, '--fa': fd.accent } as Record<string, string>}>
       <div class="us-portrait-wrap">
         <Portrait k={portraitKey(u, body)} unit={u} body={body} name={name} color={fd.color} class="us-portrait" />
-        <span class="us-level" {...tip(`Level ${u.level}`)}><small>Lvl</small>{u.level}</span>
+        {u.bound
+          ? <span class="us-level us-bound" {...tip(BOUND_HELP)}><small>Bound</small><Sym name="skull" /></span>
+          : <span class="us-level" {...tip(`Level ${u.level}`)}><small>Lvl</small>{u.level}</span>}
         {u.isLeader && <span class="leader-crown" {...tip('Leader — if they fall, the house is lost')}><Sym name="castle" /></span>}
       </div>
       <div class="us-vitals">
@@ -107,10 +122,14 @@ function Hero({ s, u, own, stats }: { s: GameState; u: Unit; own: boolean; stats
         </div>
         <div class="us-vital">
           <span class="us-vk">Experience</span>
-          <Bar kind="xp" value={u.xp} max={toNext} label={`${fmt(u.xp)} / ${toNext} to level ${u.level + 1}`}
-            tipContent="XP earned this level, by kind (see Experience below)">
-            {segs.map((g) => <div key={g.cat} class={`bar-seg xp-${g.cat}`} style={{ width: `${g.frac * 100}%` }} {...tip(`${XP_NAMES[g.cat]}: ${fmt(g.amount)} XP`)} />)}
-          </Bar>
+          {u.bound
+            ? <div class="bound-strip" {...tip(BOUND_HELP)}><Sym name="skull" />{BOUND_PILL}</div>
+            : (
+              <Bar kind="xp" value={u.xp} max={toNext} label={`${fmt(u.xp)} / ${toNext} to level ${u.level + 1}`}
+                tipContent="XP earned this level, by kind (see Experience below)">
+                {segs.map((g) => <div key={g.cat} class={`bar-seg xp-${g.cat}`} style={{ width: `${g.frac * 100}%` }} {...tip(`${XP_NAMES[g.cat]}: ${fmt(g.amount)} XP`)} />)}
+              </Bar>
+            )}
         </div>
         <div class="us-facts">
           <span class="us-fact" {...tip('Movement points left this turn / per turn')}>
@@ -122,10 +141,12 @@ function Hero({ s, u, own, stats }: { s: GameState; u: Unit; own: boolean; stats
           {!u.monster && !u.summonTurns && (
             // What it would bring to a building: lit while it works one, dimmed as a potential.
             <span class={cls('us-fact', works ? 'us-fact-on' : 'us-fact-dim')} {...tip(<TipCard title={works ? `Working the ${hereDef!.name}` : 'As a worker'}
-              sub={works ? 'Its multiplier on that building\'s output' : 'Not working any building now'}>
+              sub={works ? 'Its multiplier on that building\'s output, efficiencies included' : 'Not working any building now'}>
               {workerBonusText(safe(() => canBuildWith(u), false) ? u.equipment.main ?? null : null)} Its work efficiencies multiply the output too.
+              {workNote}
+              {u.bound && ' A bound skeleton earns no XP for its work.'}
               {!works && ' It works a building by standing on one of yours that produces something.'}</TipCard>)}>
-              <Sym name="hammer" /><small>{works ? 'Working' : 'As worker'}</small><b>{fmtMult(safe(() => workerMult(u), BARE_WORKER_MULT))}</b>
+              <Sym name="hammer" /><small>{works ? 'Working' : 'As worker'}</small><b>{workValue}</b>
             </span>
           )}
           {Object.keys(income).length > 0 && <span class="us-fact us-fact-income" {...tip('Brought in every turn by its items and passives')}><small>Yields</small><Output out={income} /></span>}
@@ -149,6 +170,7 @@ function Hero({ s, u, own, stats }: { s: GameState; u: Unit; own: boolean; stats
             ) : null;
           })}
           {u.summonTurns != null && <span class="pill pill-magic" {...tip('Summoned: crumbles when the timer runs out')}><Sym name="hourglass" />Crumbles in {u.summonTurns}</span>}
+          {u.bound && <span class="pill pill-magic" {...tip(BOUND_HELP)}><Sym name="skull" />{BOUND_PILL}</span>}
           {safe(() => isMounted(u), false) && <span class="pill">Mounted</span>}
           {own && u.pendingLevelUps > 0 && (
             <button type="button" class="pill pill-levelup" onClick={() => store.openModal('levelup', { unit: u.id })}
@@ -161,7 +183,9 @@ function Hero({ s, u, own, stats }: { s: GameState; u: Unit; own: boolean; stats
           <span>
             {hereDef ? <>On {here!.owner === u.faction ? 'its' : 'a'} <b>{hereDef.name}</b>{here!.buildLeft > 0 && !here!.upgrading ? ' (building site)' : ''} · </> : null}
             {terrain?.name ?? 'Unknown ground'} · defense <b>{defense}%</b>
-            {works && <><br /><span class="t-good">Working it: {fmtMult(safe(() => workerMult(u), BARE_WORKER_MULT))} output</span></>}
+            {works && wy && <><br />{wy.live.length
+              ? <span class="t-good">Working it: {workValue} output{wy.dead.length ? ` (${resourceList(wy.live)}; nothing to ${resourceList(wy.dead)}: mindless)` : ''}</span>
+              : <span class="t-warn">Working it, but mindless: adds nothing to {resourceList(wy.dead)}</span>}</>}
           </span>
         </div>
       </div>
@@ -301,7 +325,9 @@ function AugmentList({ u, own }: { u: Unit; own: boolean }) {
   const none = augmentCount(a) === 0;
   return (
     <>
-      {none && <div class="us-empty">No augments yet. Each level-up offers three rewards shaped by the experience earned during that level.</div>}
+      {none && <div class="us-empty">{u.bound
+        ? 'No augments. A bound skeleton never levels: promote it into a Revenant on or next to your castle or a mage tower to earn level-up rewards.'
+        : 'No augments yet. Each level-up offers three rewards shaped by the experience earned during that level.'}</div>}
       {a.actives.length > 0 && <div class="us-sub">Active skills</div>}
       {a.actives.map((d) => {
         const cd = u.cooldowns?.[d.id] ?? 0;
@@ -453,6 +479,7 @@ export function UnitSheetModal() {
   const idx = mine.findIndex((x) => x.id === u.id);
   const go = (d: number) => { const n = mine[(idx + d + mine.length) % mine.length]; if (n) store.openModal('unitsheet', { unit: n.id }); };
   const my = isMyTurn(s, ui);
+  const promoteWhy = own && u.bound ? (my ? safe(() => promoteError(s, u), 'Cannot promote') : 'Not your turn') : null;
   const footer = (
     <div class="us-foot">
       {mine.length > 1 && <>
@@ -462,6 +489,8 @@ export function UnitSheetModal() {
       </>}
       <span class="us-foot-gap" />
       {own && u.look && !u.isLeader && <Btn icon="sheet" title="Change this unit's name, face, hair, eyes and beard" onClick={() => store.openModal('customize', { unit: u.id })}>Appearance</Btn>}
+      {own && u.bound && <Btn primary icon="upgrade" disabled={!!promoteWhy} reason={promoteWhy}
+        title={`Raise ${u.name} a Revenant for ${formatCost(PROMOTE_COST)}`} onClick={() => store.openModal('promote', { unit: u.id })}>Promote</Btn>}
       {own && u.pendingLevelUps > 0 && <Btn glow primary icon="star" disabled={!my} reason={my ? null : 'Not your turn'} onClick={() => store.openModal('levelup', { unit: u.id })}>Level up</Btn>}
       <Btn onClick={close}>Close</Btn>
     </div>
@@ -471,7 +500,7 @@ export function UnitSheetModal() {
     <Modal size="xl" parchment={false} class="unit-sheet" onClose={close} footer={footer}
       icon={<Emblem faction={u.faction} size={44} />}
       title={name}
-      sub={<span>Level {u.level} {role}{u.gender && !u.isLeader ? ` · ${u.gender === 'female' ? 'woman' : 'man'}${u.look ? `, ${describeAppearance(u.look).toLowerCase()}` : ''}` : ''}{own ? '' : ` · ${u.faction === 'neutral' ? 'wild creature' : 'enemy'}`} · <span style={{ color: `color-mix(in srgb, ${fd.color} 50%, #fff)` }}>{fd.name}</span></span>}>
+      sub={<span>{levelText(u)} {u.bound ? role.toLowerCase() : role}{u.gender && !u.isLeader ? ` · ${u.gender === 'female' ? 'woman' : 'man'}${u.look ? `, ${describeAppearance(u.look).toLowerCase()}` : ''}` : ''}{own ? '' : ` · ${u.faction === 'neutral' ? 'wild creature' : 'enemy'}`} · <span style={{ color: `color-mix(in srgb, ${fd.color} 50%, #fff)` }}>{fd.name}</span></span>}>
       <Hero s={s} u={u} own={own} stats={stats} />
       <div class="us-cols">
         <div class="us-col">
@@ -498,10 +527,12 @@ export function UnitSheetModal() {
           </SheetCard>
         </div>
       </div>
-      <SheetCard title="Experience" icon="research" class="us-wide"
-        right={<span class="t-dim">{`${fmt(u.xp)} / ${xpToNext(u.level)} XP to level ${u.level + 1}`}</span>}>
-        <XpTable u={u} />
-      </SheetCard>
+      {!u.bound && (
+        <SheetCard title="Experience" icon="research" class="us-wide"
+          right={<span class="t-dim">{`${fmt(u.xp)} / ${xpToNext(u.level)} XP to level ${u.level + 1}`}</span>}>
+          <XpTable u={u} />
+        </SheetCard>
+      )}
     </Modal>
   );
 }

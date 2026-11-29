@@ -28,12 +28,12 @@ is its code form; `game/src/data/*` holds the balance numbers.
 |---|---|---|---|---|
 | `valen` | House Valen | human | royal blue `#2f6fd6` + gold `#e8c35a` | Player default. Knights, archers, battle-mages. Gold and food. +1 dex, +10% ranged. |
 | `thorn` | Thornwild Clans | orc | crimson `#c8342b` + bone `#d9c9a3` | Brutes, axes, wolves. Food and honor. Regeneration, +5 hp, +2 str, −1 int, +10% melee. |
-| `ashen` | Ashen Covenant | undead | violet `#8a4fd6` + ash `#9aa0a6` | Revenants, necromancy. Gold and mana, no food; half-strength dead, dark-energy elites. +2 int, +5% armor, +10% magic. |
+| `ashen` | Ashen Covenant | undead | violet `#8a4fd6` + ash `#9aa0a6` | Revenants, necromancy. Gold and mana, no food; a host of cheap bound skeletons, a few revenants promoted from them, paid in mana and a little gold. +2 int, +5% armor, +10% magic. |
 | `neutral` | Wilds | monsters | grey | Wolves, golems, spiders around ruins. Not a player. |
 
 The human player picks a faction in the main menu (default Valen) and the number of AI
 opponents (1–2; default 2). Each faction starts with: Leader (lv 2) + 2 Commoners (one
-with Stone Tools), a Castle on the start hex, 1 Farm (not the undead, who never eat), 1 House, and resources
+with Stone Tools; the Ashen Covenant's are two bound skeletons, 2 of its summon slots), a Castle on the start hex, 1 Farm (not the undead, who never eat), 1 House, and resources
 `gold 60, food 30, wood 40, stone 25, iron 12, crystal 0, mana 0` — enough iron for a forge
 and a couple of builders before the first Iron Mine. Each house also starts
 knowing its signature techs (`startingTechs`): Valen Archery and Tanning (archers from turn 1),
@@ -44,40 +44,112 @@ controller, player or AI.
 **The arc of a game** (what the houses are tuned for; AI-vs-AI games are the yardstick):
 the **Thornwild** rule the early game (a warband from turn 1, strong bodies that make clubs hurt,
 Regeneration) but research a quarter slower (`researchMult` 0.75) and fall behind once steel and
-magic arrive; the **Ashen Covenant** starts weak (half-strength dead) and peaks in mid game on
-numbers and on elites, each kill paying 3 dark energy per level of the victim (4.5 with Soul Harvest); **House Valen**
+magic arrive; the **Ashen Covenant** starts weak (frail skeletons with two thirds of a commoner's hit points, and mindless) and peaks in
+mid game on numbers (as many skeletons as its summon limit holds) and on the revenants promoted from them
+and their elites, each kill paying 3 mana per level of the victim (4.5 with Soul Harvest); one pool of
+mana pays for raising, promoting, empowering and casting (raising and promotion take a little gold
+besides), so every upgrade is a spell not cast; **House Valen**
 is the late-game house: the best workers (Industrious), the most research, balanced arms.
 
 **House economies** (`FactionDef` coin / eats / upkeep / recruitCost / innatePassives / unitBase /
-poisonImmune; the rules in `sim/houses.ts`, `sim/elites.ts`):
+raisesDead / summonSlots / poisonImmune; the rules in `sim/houses.ts`, `sim/summons.ts`, `sim/elites.ts`):
 
 | | House Valen | Thornwild Clans | Ashen Covenant |
 |---|---|---|---|
 | Coin (what "gold" costs are paid in) | gold | **honor** | gold |
 | Food | eats | eats | **never**: no food in any cost or output, farms forbidden |
-| Upkeep per unit (leader free) | 1 food | 1 food + 0.5 honor | 0.5 mana (+0.5 per elite rank) |
-| Commoner recruit | 15 gold, 5 food | 15 honor, 5 food | 8 gold |
+| Upkeep per unit (leader and summons free) | 1 food | 1 food + 0.5 honor | skeletons none; revenants 0.5 mana (+0.5 per elite rank) |
+| Commoner recruit | 15 gold, 5 food | 15 honor, 5 food | a skeleton: 5 mana, 2 gold, one summon slot |
 | Starting stock | gold 60, food 30 … | honor 60 for the gold | mana 30 for the food |
-| Units | commoner body | commoner body + Regeneration I | half body: 15 hp, str 2, dex 2, int 2 (leader full) |
-| Special | — | honor from fights and Arenas | poison immune; dark energy → elite augments |
+| Units | commoner body | commoner body + Regeneration I | skeletons: 20 hp, str 3, dex 3, int 0 (whatever they carry), armor 5%; revenants and the leader: full body |
+| Summon limit | 3 | 3 | 15 (`summonSlots` 12) |
+| Special | — | honor from fights and Arenas | poison immune; kills pay mana; promotion in mana and gold, elite augments in mana |
 
 * `factionCost(f, cost)` turns every cost into the house's resources (gold → honor for orcs, food
   dropped for the undead): buildings, upgrades, items, recruits. `baseOutput(type, f)` does the same
   for yields: an orc castle makes 3 honor instead of 3 gold, orc houses make nothing, the orc Training
   Ground is an **Arena** making `ARENA_HONOR` 2 honor **only while a unit works it** (`workedOnly`;
-  ×1.5 bare-handed like any building, so 3 a turn; the unit gets its drill XP, not work XP); the undead castle makes `UNDEAD_CASTLE_MANA` 2 mana instead of its
+  ×1.5 bare-handed like any building, so 3 a turn; the unit gets its drill XP, not work XP); the undead castle makes `UNDEAD_CASTLE_MANA` 3 mana instead of its
   food, and the dead never farm (`houseForbids`).
-* **Honor** (orcs): every fight an orc unit takes part in, won or lost, gives `FIGHT_HONOR` 1; a kill
+* **Honor** (orcs): every fight an orc unit takes part in, won or lost, gives `FIGHT_HONOR` 2; a kill
   gives 2 per level of the victim, a monster half that (`MONSTER_HONOR_SHARE`); plus the castle and
   worked Arenas. It pays for everything gold buys elsewhere and the honor upkeep.
-* **Dark energy** (undead): only from kills, 2 per level of the victim; never spent on upkeep. It
-  buys **elite augments** (`data/elites.ts`), with the `empower` action, for a unit standing on its own
-  castle or a mage tower, free (no movement or action), no level-up needed: Unholy Vigor +10 max hp
-  (hp come at once), Grave Might +4 str, Deadeye +4 dex, Dark Wisdom +4 int per rank (the level-up
-  picks give +8/+3), each rank costing 10 × rank dark energy and adding `ELITE_UPKEEP` 0.5 mana a turn.
+* **The raised dead** (`FactionDef.raisesDead`, `raisesDead(f)`): every non-leader unit the Ashen
+  Covenant creates, its starting units and every recruit, is **bound** (`Unit.bound`): a skeleton, the
+  house's `unitBase` body (`SKELETON_STATS`: `maxHp 20, str 3, dex 3, int 0, block 0, armor 0, mov 5,
+  vis 4`) plus every house mod but Intellect, as it is mindless (so int 0, armor 5%; `houseBody` in
+  `sim/units.ts`, which `statBreakdown` mirrors). Its effective Intellect is always 0, whatever it
+  carries: `effectiveStats` zeroes what a wand, robe, ring or Enchanted Sword would add (the sheet's
+  "Mindless (bound)" line). A bound unit is no creature: it carries gear, works
+  and builds (§5), takes orders (§4.10) and loots ruins, and it has the house's innate passives and its
+  preset's items, but never the preset's perk. It stays level 1 and never gains XP (`giveXp` refuses
+  it: no kill, work, drill or Inspiring XP, no level-ups), and teaches little: its killer gets 4 XP
+  (`killXp`, as for a level-0 summon). It pays no upkeep and takes one summon slot
+  (`BOUND_SLOTS`). Raising one is recruiting (§4.9): the house's `recruitCost` 5 mana + 2 gold plus the
+  preset's items (only the items' techs are needed, not the perk's), refused while the summon limit is
+  full; it emits `unitSpawned` with the reason
+  `'raise'` ("Vesper rises from the grave."). `createUnit` makes a full-bodied unit there only when
+  told (`bound: false`: revenants, migrations, tests).
+* **Summon limit** (every house; `sim/summons.ts`, the one source for "is this unit summoned",
+  `isSummoned`: bound, or a timed summon with `summonTurns`). A house's summoned units fill slots
+  (`summonSlotsOf`: a bound unit 1, a timed summon its kind's `MonsterDef.slots`, the Stone Elemental
+  3), at most `summonLimit`: `SUMMON_BASE` 3 + the house's `summonSlots` (Ashen 12, so 15) +
+  `SOULBINDER_SLOTS` 2 per rank of the Soulbinder passive (at most 3 ranks a holder) on each of its
+  living units + every known tech's `bonus.summonSlots` (Grave Legion +6); `summonLimitBreakdown` splits
+  it into base, house, perks and techs. Nothing is raised or summoned past it (`summonRoomError`: "The
+  summon limit is full (15/15 bound)", or "Not enough summon slots (13/15 bound, this needs 3)"). A
+  house over its limit (its Soulbinder fell) loses its hold at its turn start: one bound unit per slot
+  in excess, the newest first (highest id; `frayingUnits` in `sim/turn.ts`), frays. A fraying unit
+  gets none of the turn start's healing (no Bone Mending, Regeneration, regenerating item, Healing Aura
+  or White Magic), and after the units' upkeep it loses `UNBINDING_DAMAGE` 5 hp (`unbindExcess`: "Vesper's
+  binding frays…") and crumbles to dust at 0 (no killer, no reward, counted as lost): a full 20-hp
+  skeleton crumbles on the fourth turn. Timed summons are spared: they expire anyway.
+* **Promotion** (the `promote` action; `promoteError`, `canPromote`, `promote` in `sim/elites.ts`): an
+  own bound unit standing on or next to (hex distance ≤ 1) one of its own functional castles or mage
+  towers (`EMPOWER_SITES`; `isPromotionSite`, else "Stand on or next to your castle or a mage tower to
+  be promoted") becomes a **revenant** for `PROMOTE_COST` 25 mana and 20 gold (`PROMOTE_MANA` is its
+  mana part), free (no movement or action), any time on the owner's turn.
+  It is no longer bound (its slot frees), its body becomes the commoner's plus every house mod (`maxHp
+  30, str 4, dex 4, int 5`, armor 5%; a skeleton never levels, so nothing is lost), it keeps its wound
+  (hp rise by the max HP gained), it starts over at level 1 with 0 XP and from then on learns and levels
+  like anyone, keeps its equipment and passives, and pays the house upkeep (the body change alone,
+  unpaid and silent, is `makeRevenant`). It emits `unitPromoted` ("Vesper is raised a Revenant.").
+* **Mana** (undead): the castle's 3, mage towers, shrines, items and perks (§7), and every kill:
+  `KILL_REWARD` 3 mana per level of the victim (level 0 counts as 1; `killReward`), times the house's
+  kill multiplier (`killRewardMult`: Soul Harvest's `bonus.killMult` 1.5). A kill never lifts mana past
+  the house's mana cap (§7), nor lowers a stock already above it. The pool pays for spells and
+  **elite augments**, and with a little gold for raising (2 gold) and promotion (20 gold). Elite
+  augments (`data/elites.ts`) are bought with the `empower` action for a
+  unit that is not bound (a revenant or the leader; a skeleton is told "Skeletons must be promoted
+  first") standing on its own castle or a mage tower (on it: next to it is not enough, unlike
+  promotion), free (no movement or action), no level-up needed:
+  Unholy Vigor +10 max hp (hp come at once), Grave Might +4 str, Deadeye +4 dex, Dark Wisdom +4 int per
+  rank (the level-up picks give +8/+3), each rank costing `eliteCost` 10 × rank mana and adding
+  `ELITE_UPKEEP` 0.5 mana a turn (the leader's stay free).
 * An upkeep the house cannot pay (food, honor or mana) costs every unit drawing it
-  `STARVATION_DAMAGE` 4 hp, never below 1.
-* Saves from before: an orc house's gold becomes honor; honor and dark energy start at 0.
+  `STARVATION_DAMAGE` 4 hp, never below 1 (for the undead: the revenants, never the skeletons).
+* Saves from before: an orc house's gold becomes honor; honor starts at 0. A save from before the
+  raised dead (`rules` < 4) adds its dark energy (the old kill resource) to its mana and drops the
+  resource; once the buildings are loaded, the part of that dark energy that lifts mana over the mana
+  cap is paid out in the house's coin instead (`DARK_OVERFLOW_COIN` 1 gold, or honor, per point), so
+  the merge loses nothing. `migrateRaisedDead` (`sim/state.ts`, after `migrateUnitBalance`) turns each
+  Ashen non-leader unit into one of the two kinds:
+  * one that had learned anything (level 2 or more, XP, an elite rank or a level-up pick) is a
+    revenant. Its body is read from its base, not assumed (`onOldUndeadBody`), by a majority of three
+    signals: Strength and Dexterity modulo 3 (the level picks add +3; old body 2, commoner 4), and the
+    max HP less the house mod, the level-up hit points and the learned +Max HP picks (old 15, commoner
+    30); a tie keeps the old body, and a save from before the block stat is always commoner-bodied.
+    Only a unit on the old half body (`maxHp 15, str 2, dex 2, int 2`) has its base moved stat by stat
+    to the commoner's, so its level-up gains stay, its hp up by the 15 max HP gained; one already on
+    the commoner body keeps it as it is;
+  * any other is a bound skeleton: the skeleton body, its wound kept (hp move with max HP, between 1
+    and the new maximum: 15/15 loads at 20/20, 12/15 at 17/20), XP tallies and pending level-ups
+    cleared.
+
+  Then, while a house is over its new summon limit, `promoteMigratedExcess` makes its best-equipped
+  bound unit (the highest summed item cost, the lowest id on a tie) a revenant, unpaid and keeping its
+  wound (`makeRevenant`), so a loaded save never starts over its limit. A rest order a unit can no
+  longer keep (it does not mend standing still, §4.10) is dropped on load.
 
 ## 3. Map
 
@@ -116,7 +188,12 @@ armor (% damage reduction after block, 0–70), mov (movement points), vis (visi
 
 Attributes outside the damage formula: a **worker** yields `STAT_YIELD` 3% more per point of
 **Strength** on raw materials (wood, stone, iron, crystal) and honor, and per point of **Intellect** on
-research and gold (`statYieldMult`, part of `workerResourceMult`); food and mana follow no stat.
+research, gold and mana (`YIELD_STAT`, `statYieldMult`, part of `workerResourceMult`); food follows no
+stat. A **mindless** worker, effective Intellect below `MINDLESS_INT` 1 (a bound skeleton, §2, whose
+effective Intellect is always 0 whatever it carries), adds nothing to the Intellect-driven resources:
+its building yields those as if unworked (×1: its tools, Industrious and efficiencies count for nothing
+there; `workerResourceMult`), while what Strength drives is worked as usual. So skeletons quarry, cut
+and mine, and leave the castle, libraries, houses and mage towers to the living and the revenants.
 **Dexterity** dodges (enemy melee and ranged attacks hit 1% less per point, `DODGE_PER_DEX`) and aims
 (the unit's own ranged attacks hit 1% more per point, `AIM_PER_DEX`); magic is unaffected.
 
@@ -126,7 +203,10 @@ Leader base:  `maxHp 46, str 6, dex 5, int 5, block 1, armor 10, mov 5, vis 5`, 
 Race modifiers (added to base stats, `data/factions.ts` `statMods`): human +1 dex; orc +5 maxHp,
 +2 str, −1 int; undead +2 int, +5 armor (armor is already a % reduction, so +5 points). House
 damage multipliers: valen ×1.1 ranged (`rangedMult`), thorn ×1.1 melee (`meleeMult`), ashen ×1.1
-magic (`magicMult`) and 0.5 food upkeep.
+magic (`magicMult`). The Ashen Covenant's bound skeletons start from `SKELETON_STATS` (`maxHp 20, str 3,
+dex 3, int 0, block 0, armor 0, mov 5, vis 4`) instead of the commoner base and skip the Intellect mod
+(and no item gives them Intellect: it is held at 0 after the equipment, "Mindless (bound)"); its
+revenants have the commoner base and every mod (§2).
 
 Effective stats (`effectiveStats` in `sim/units.ts`) = `unit.base` + equipment stats (not for
 monsters) + Iron Skin (+1 block per rank) + armor buffs (Bless; no buff gives block) + Fortify while the unit has not moved, then the clamps (armor
@@ -222,8 +302,9 @@ and does meet block and armor.
   hover before the click.
 * XP: attacker and defender each get XP = 2 (`COMBAT_XP`) + 1 per strike landed, in the category of the attack
   kind each used (`melee`, `ranged` or `magic`; a defender that cannot answer learns in its own
-  main weapon's kind); a kill grants `8 × target.level` (4 for level-0 summons) in the kind of
-  the killing blow (Volley → `ranged`, Firebolt and spells → `magic`).
+  main weapon's kind); a kill grants `8 × target.level` (4 for level-0 summons and for bound
+  skeletons, which never learn: `killXp`) in the kind of the killing blow (Volley → `ranged`, Firebolt and spells → `magic`).
+  Bound units (§2) earn none of it.
 * Attacking ends the unit's movement for the rest of the turn (`mp = 0`, `acted = true`); Haste and
   Rally cannot restore it (no hit-and-run). Volley, Firebolt and Blink end movement the same way.
 
@@ -247,7 +328,11 @@ Seven XP categories (`XP_CATEGORIES` in `data/skills.ts`), so a unit's trade sha
 | `leader` | Leadership | leader only: +2 per unit recruited, +1 per allied kill within 3 hexes, working its own castle (+5) |
 | `magic` | Research & Magic | magic attacks, Firebolt, Mend, spells cast from the tower the unit stands in (+6), Mage Tower drill (+3/+5/+6), working a building that yields research or mana (library, watchtower, shrine, mage tower; not the castle: it is the seat of rule, and teaches civic) |
 
-Inspiring gives 3 XP per rank in the ally's main category (its largest share this level, else lifetime,
+Bound units (the Ashen skeletons, §2) earn no XP of any kind (`giveXp` in `sim/ruleutil.ts`, the one
+XP gate, refuses them), never level and are never offered options; a skeleton promoted into a revenant
+starts at level 1 with 0 XP and learns from then on.
+
+Inspiring gives 3 XP per rank (never to a bound unit) in the ally's main category (its largest share this level, else lifetime,
 else by kit: builder → `building`, archer → `ranged`, fighter → `melee`, mage → `magic`, leader
 → `leader`). Leader gets ×1.3 on all XP (fractions carry over to the next grant). Saves made
 before the split load with `civil` → `civic` and `fight` → `ranged` for a unit whose main weapon
@@ -294,6 +379,7 @@ likewise ×0.4 for a unit whose main weapon shoots or casts. Option categories (
 | Blink | magic, explore |
 | Masonry | building, explore |
 | Devotion | magic, building |
+| Soulbinder | magic, leader |
 
 **Perk tree** (`SkillOptionDef.requires`, `prerequisiteMet` in `sim/progression.ts`). Stats and the
 *base perks* are always on the table; an *advanced perk* is only offered to a unit that already holds
@@ -311,16 +397,18 @@ already holds keeps ranking up whatever else it has; monsters skip the tree.
 | Leadership (every leader starts with it) | Rally, Inspiring, Combat Reflexes, Merchant, Scholar |
 | Industrious (every human is born with it; ×1.25 work and build speed a rank) | Master Builder, Green Thumb, Deep Delver, Woodsman, Erudite, Merchant, Harvester, Prospector, Scholar, Masonry |
 | Pathfinder | Skirmisher |
-| Iron Skin · Fortify · Arcane Focus… | (no branch of their own) |
+| Iron Skin · Fortify · Soulbinder · Arcane Focus… | (no branch of their own) |
 
 So races lean without forbidding: an orc can learn Industrious and become a master farmer, it just
 spends a level on the base perk a human is born with. Trained presets (`PresetDef.perks`) start at
 **level 2** with their trade's base perk already in the level history: swordsman, spearman, knight
 Weapon Mastery; archer Keen Eye; apprentice, battle mage Fire Magic; **white mage** (wand + robe, at
-the castle and mage tower) White Magic. Leaders start with Leadership (`LEADER_PERKS`).
+the castle and mage tower) White Magic. Leaders start with Leadership (`LEADER_PERKS`). A bound
+skeleton raised as any preset gets its items only: level 1, no perk.
 
-Saves carry `rules` (`RULES_REVISION` 2); an older one gets `migratePerkTree` once: the Fortify skill
-becomes the passive (rank kept), and human units gain Industrious.
+Saves carry `rules` (`RULES_REVISION` 4: 3 brought the longer tech tree, §6, 4 the raised dead, §2); one
+below 2 gets `migratePerkTree` once: the Fortify skill becomes the passive (rank kept), and human units
+gain Industrious.
 
 The AI
 chooses automatically (scores options by its unit role; a unit's first combat active beats a
@@ -352,7 +440,9 @@ portrait (both open the window), and the window only opens by itself again for a
   (+3 XP to adjacent allies per turn, in the category each ally earns most), `reflexes` (Combat
   Reflexes: retaliate twice per turn instead of once), `fortify` (+10% armor on any turn the unit
   has not moved: `unit.moved`; it may still attack), `industrious`, `firemagic`, `whitemagic`,
-  `healaura` (see the perk tree, §4.7).
+  `healaura` (see the perk tree, §4.7), `soulbinder` (Soulbinder: +2 slots to the house's summon limit
+  while the unit lives, §2; taught by Necromancy, so only the Ashen Covenant meets it today, and only
+  its revenants and leader can learn it, skeletons never level).
 * **Active** (cooldown in turns; used from the unit panel; costs the unit's action — no attack
   after it, though Second Wind and Mend leave movement — except `powerstrike` and `rally`, which are
   free so they can open an attack or a march):
@@ -365,7 +455,8 @@ portrait (both open the window), and the window only opens by itself again for a
   — these are permanent once learned (cd 0, not an action).
 
 **Ranks** (`data/ranks.ts`). Every passive and active skill except the two building unlocks can be
-learned again; each learning is one more rank. `unit.passives` / `unit.actives` hold each augment once
+learned again; each learning is one more rank. Soulbinder stops at rank 3 (`maxRank`: a unit at its
+highest rank is no longer offered it, and `learnOption` adds no rank past it). `unit.passives` / `unit.actives` hold each augment once
 and `unit.ranks` holds ranks of 2 and more (`augmentRank(unit, id)`: 0 without it, 1 once learned).
 Stats and efficiencies were already repeatable (+3 str again, ×1.25 again). Rank 1 is the effect above;
 each further rank adds (Regeneration, Iron Skin, Inspiring, Power Strike and the armor of Fortify scale from 0, so rank 1 is one step; they stay modest so items keep their worth):
@@ -395,6 +486,7 @@ each further rank adds (Regeneration, Iron Skin, Inspiring, Power Strike and the
 | Fire Magic | +15% magic attack damage | +30% | +45% |
 | White Magic | from rank 2, also heals the units it cures 3 HP a rank | 3 | 6 |
 | Healing Aura | +2 HP/turn to adjacent allies | 4 | 6 |
+| Soulbinder | +2 house summon slots while the unit lives (`soulbinderSlots`; rank 3 at most) | +4 | +6 |
 | Blink | +1 hex range | 4 | 5 |
 
 `augmentText(id, rank)` states an augment at any rank and is the one source of the texts: the rank-1
@@ -406,7 +498,9 @@ through `migrateAugmentRanks` (a repeated entry becomes a rank; stray ranks are 
 ### 4.9 Presets (`data/presets.ts`)
 Recruit a Commoner pre-equipped; cost = commoner cost + item costs; requires item
 unlocks, the technology of its starting perk (`presetTechs`: a White Mage needs Rites of Light,
-an Apprentice Pyromancy) and the listed building.
+an Apprentice Pyromancy) and the listed building. A house that raises its dead needs only the items'
+techs (`presetTechs(p, true)`): its skeletons never get the perk, and the Recruit card leaves the perk
+out of the preset's description.
 
 | preset | items | where |
 |---|---|---|
@@ -431,7 +525,8 @@ head is replaced by the unit's face model (`head_<m|f><n>`, far more detailed, t
 body's skin), the hair and beard are separate pieces on it, tinted to the hair colour, and the
 irises take the eye colour (`render/appearance.ts`). The portrait of such a unit is a live bust of
 its own model (`render/portrait.ts`). Orcs and undead have neither yet (one list of names, one
-model per armour). Leaders keep their title (Queen Aldra Valen), their house's `leaderGender`
+model per armour); skeletons and revenants share the undead names, and revenants the undead models
+(skeletons look for their own bodies first, §10). Leaders keep their title (Queen Aldra Valen), their house's `leaderGender`
 and their own model. A save from before this gives each human the gender its name was drawn for.
 
 Customising: the **Appearance** window (unit sheet → Appearance) shows a large bust that can be
@@ -441,23 +536,30 @@ gender, face, hair cut and colour, eye colour and beard, or roll new looks. It i
 looks suit the gender (a woman's or a man's hair cut, a beard only on a man). Leaders, orcs and
 undead cannot be customised.
 
-Commoner cost: the house's `recruitCost` (`15 gold, 5 food`; orcs `15 honor, 5 food`; undead `8 gold`), items in its own resources. Recruiting from Castle requires the leader on the
+Commoner cost: the house's `recruitCost` (`15 gold, 5 food`; orcs `15 honor, 5 food`; undead `5 mana,
+2 gold`), items in its own resources. A house that raises its dead raises a bound skeleton (§2) in
+place of a commoner, whatever the preset: `canRecruit` also needs a free summon slot and gives the
+summon limit's reason when there is none. Recruiting from Castle requires the leader on the
 castle. Each recruit site (castle, house, training ground, mage tower) can recruit once
 per turn; the recruit appears on the site's hex or the nearest free adjacent hex (never on
 another faction's building) and cannot move that turn — Haste and Rally do not help it — nor
 capture where it stands until its next turn. Summoned elementals follow the same rules: they never
 appear on another faction's building, and neither march nor capture on their first turn.
 
-Upkeep: the house's `upkeep` per unit (1 food; orcs 1 food + 0.5 honor; undead 0.5 mana, +0.5 per
-elite rank); leader free. If a stock it draws on goes below 0 at upkeep, every unit drawing it loses 4 hp
+Upkeep: the house's `upkeep` per unit (1 food; orcs 1 food + 0.5 honor; undead revenants 0.5 mana,
++0.5 per elite rank); the leader, creatures and summoned units (bound skeletons, elementals;
+`isSummoned`) are free (`unitUpkeep` in `sim/houses.ts`). If a stock it draws on goes below 0 at upkeep, every unit drawing it loses 4 hp
 (`STARVATION_DAMAGE`; never below 1 hp) and the stock is set to 0.
 
 ### 4.10 Standing orders (`sim/orders.ts`)
 A unit can be told to stay put: **Rest until healed** (`'heal'`) or **Sentry** (`'sentry'`), with
 the action `{ type: 'order', unit, order: 'heal' | 'sentry' | null }` (null cancels). It is free (no
-movement, no action) and only for the house's own units on its turn; creatures (monsters, summons)
-take no orders, and Rest is refused at full HP. The order changes no rule: a unit that stays still
-already rests (+3 HP) and works the building it stands on. It only keeps the unit out of the
+movement, no action) and only for the house's own units on its turn; creatures (monsters, the
+summoned Stone Elemental among them) take no orders, while bound skeletons do. Rest is refused at full
+HP, and for a summoned unit of a house that cannot mend standing still (`mendsWhileStill`: summons do
+not rest-heal, §8, so it needs Bone Mending, Regeneration or a regenerating item), as it would never
+end. The order changes no rule: a unit that stays still already rests (+3 HP, not a summoned one) and
+works the building it stands on. It only keeps the unit out of the
 "awaiting orders" list (Tab, the idle count; the panel reads "Resting until healed" / "On sentry")
 until something needs the player:
 * any move, attack, skill, build or upgrade by the unit clears it (silently);
@@ -466,6 +568,10 @@ until something needs the player:
   +1 on hills/mountain) for Sentry, or within 2 hexes for Rest, ends it (`reason: 'enemy'`, with the
   nearest such hostile; checked first);
 * at the start of its house's turn, a resting unit back at full HP is done (`'healed'`);
+* at the start of its house's turn, a rest order the unit can no longer keep (a summoned unit that
+  lost its mending source, `mendsWhileStill`: its regenerating item taken off) lapses; this emits no
+  `orderEnded`, only a warning chronicle line for the human ("Vesper no longer mends by resting and
+  stops resting."), which the HUD toasts. A loaded save drops such orders (a migrated skeleton's);
 * being attacked ends it at once: the defender of a combat it survives, or a unit hit by a hostile
   spell or skill (a Volley that misses counts; the house's own Fireball, poison and hunger do not)
   (`'attacked'`).
@@ -494,13 +600,14 @@ upgrade costs `cost × level` and `buildPoints × level` and requires the tech
 `Architecture` (lv 2) / `Grand Architecture` (lv 3).
 
 Production per level is `base × (1 + 0.5 × (level − 1))`. **Working a building needs no tools:**
-any own unit (not a monster or summon) standing on an own functional building with some output
+any own unit (not a monster or timed summon; a bound skeleton works) standing on an own functional building with some output
 (castle, house, farm, lumber camp, quarry, mines, library, mage tower, watchtower, shrine — an
 upgrade in progress keeps working at the current level) is its worker and multiplies the output
 by `WORKER_MULT 2` with Iron Tools (1.75 with Stone Tools), `BARE_WORKER_MULT 1.5` bare-handed, × `industriousMult` 1.25 per rank of Industrious (humans: rank 1 from birth, so ×2.5 / ×1.875) (any other weapon
 too), times its `building` and resource efficiencies (each efficiency pick is +25% of the whole
-output). A worker earns 5 XP (`WORK_XP`) per turn it did not act (a unit recruited or summoned that turn has
-not worked yet): on the castle `leader` for the leader and `civic` for anyone else (fresh recruits
+output); a mindless worker (a skeleton) adds nothing to research, gold and mana (§4.1). A worker earns
+5 XP (`WORK_XP`) per turn it did not act (a unit recruited or summoned that turn has not worked yet; a
+bound unit produces but earns none): on the castle `leader` for the leader and `civic` for anyone else (fresh recruits
 stand there; its research must not hand them magic XP), else `magic` if the building yields
 research or mana, `civic` otherwise (`workerOf` / `workXpCategory` in `sim/economy.ts`). A castle with the leader on it also adds +10% to all own
 buildings (and the leader standing there works the castle too). A forge, wall or training ground
@@ -537,10 +644,13 @@ Research points accumulate into the current project (one at a time; leftover car
 The castle's 3 points a turn put the first tier-0 tech about 9 turns into the game; Libraries
 (Writing) then double that pace. Each house starts with its signature tier-0 tech already known
 (§2), so its identity shows from turn 1.
-35 techs in each house's tree (36 defined), in 3 branches with prerequisites. A tech can belong
-to some houses only (`TechDef.only` / `except`, `techFor`, `techsOf`): the undead, who never eat,
-have **Soul Harvest** (+50% dark energy from kills, 60) where the living have Crop Rotation, same
-place and price; a save's undead Crop Rotation becomes Soul Harvest on load. A tech may also **need a building** (`TechDef.needs`,
+35 techs in the trees of Valen and the Thornwild, 39 in the Ashen Covenant's (40 defined), in 3
+branches with prerequisites. A tech can belong to some houses only (`TechDef.only` / `except`,
+`techFor`, `techsOf`): the undead, who never eat, have **Soul Harvest** (+50% mana from kills,
+`bonus.killMult` 1.5, 60) where the living have Crop Rotation, same place and price; a save's undead
+Crop Rotation becomes Soul Harvest on load. The Ashen Covenant also has four necromancy techs of its
+own (below); their effects are generic over summoned units, so other houses can take them up later.
+Each tech has its own cell (`tier`, `row`) in its branch's grid, never shared within one house's tree. A tech may also **need a building** (`TechDef.needs`,
 `missingTechNeeds`): the house must own one, finished, at the level asked, to research it; a tech
 it cannot study yet is not "available" (it never blocks the end of turn), and what is learned is
 kept if the building is lost. The early game is fought with wood: iron arrives around round 15–25.
@@ -561,12 +671,19 @@ kept if the building is lost. The early game is fought with wood: iron arrives a
   **Pyromancy** (70; Fire Magic perk, then Fireball 110 and Storm of Ruin 180) and **Rites of
   Light** (70; White Magic perk, then Healing Light 70 and Blessing 90); Haste (90), Farsight
   (60), Summon Elemental (150).
+* **Necromancy** (Ashen Covenant only, `only: ['ashen']`): **Necromancy** (arcane, 60; Crystal Lore:
+  the Soulbinder perk), **Bone Mending** (arcane, 70; Necromancy: the house's summoned units mend
+  `bonus.summonHeal` 5 HP at each turn start, §8), **Mend the Bound** (arcane, 80; Bone Mending +
+  Arcana; needs a **Mage Tower**: the spell, §7) and **Grave Legion** (civic, 100; Necromancy +
+  Masonry: +6 summon slots, `bonus.summonSlots`). Grave Legion is a *combined* tech, a secondary
+  step that needs a tech from two branches (as Enchanting needs Steelworking and Arcana): a house
+  goes deep along one path and earns the cross-branch payoff on the way.
 
 **Perks taught by technology** (`SkillOptionDef.tech`, `techMet`): a level-up never offers a perk
 whose school the house has not researched (a perk already held keeps ranking up; beasts follow
 none). Fire Magic: Pyromancy. White Magic: Rites of Light. Volley, Marksman: Archery. Deep
 Delver, Prospector: Mining. Erudite, Scholar: Writing. Merchant: Guilds. Masonry: Masonry.
-Blink, Mana Channeler: Arcana. A house that never eats (the undead) is never offered the food
+Blink, Mana Channeler: Arcana. Soulbinder: Necromancy. A house that never eats (the undead) is never offered the food
 perks, Green Thumb and Harvester (`foodPerkUseful`): they would only waste an option.
 
 Saves from before this tree (`rules` < 3, `migrateTechTree`) are given Archery and Ironworking,
@@ -585,10 +702,15 @@ mana; each spell has a faction-wide cooldown. Casting gives the tower's unit 6 `
 | Fireball | 30 | 7 | 2 | 22 dmg target hex, 10 to radius 1 (all units, own included), ignores block and armor |
 | Haste | 15 | 8 | 2 | one ally that has not attacked: +3 mp now |
 | Farsight | 10 | 10 | 1 | reveal radius 4 for 3 turns |
-| Summon Elemental | 50 | 4 | 5 | summon Stone Elemental (own unit, 54 hp, melee 12×2, no upkeep, lives 8 turns) on target empty hex that holds no other faction's (or abandoned) building |
+| Summon Elemental | 50 | 4 | 5 | summon Stone Elemental (own unit, 54 hp, melee 12×2, no upkeep, lives 8 turns) on target empty hex that holds no other faction's (or abandoned) building; takes `ELEMENTAL_SLOTS` 3 of the house's summon limit (§2), refused without room |
+| Mend the Bound | 15 | 6 | 2 | own summoned units (skeletons, elementals) radius 1: +25 hp (`MEND_BOUND_HP`; no cure); refused with no own summoned unit, or none wounded, in the area. Ashen only (its tech) |
 | Storm of Ruin | 45 | 7 | 4 | 4 random bolts of 18 dmg in radius 2 (enemies only), ignores block and armor |
 
-Mana also comes from robes/wands/passives. Mana cap: 100 + 50 per mage tower.
+Mana also comes from the castle (undead, §2), mage towers and shrines (+3% per point of the worker's
+Intellect, nothing from a mindless one, §4.1), robes/wands/passives and, for the undead, kills. It is
+the undead's main currency (raising, promotion, elite augments, spells; raising and promotion also
+take gold, §2). Mana cap: `manaCap` 100 + 50
+per mage tower (production is clamped to it, a kill's mana stops at it).
 
 ## 8. Turn structure (`sim/turn.ts`)
 
@@ -597,9 +719,14 @@ Factions act in order (player first). `endTurn(factionId)`:
 2. Advance to next faction; when the round wraps: `round++`.
 3. At the **start** of a faction's turn: production (+ upkeep), research progress,
    reactions cleared for every unit (§4.5), healing (rest +3 if the unit didn't move or fight last
-   turn; building heals), poison,
-   buff/summon timers, cooldowns −1, `mp = mov`, `acted = false`, recruit sites reset,
-   visibility refresh, standing orders (§4.10: a hostile in range or a healed rester ends them),
+   turn; building heals; a house's summoned units, bound or timed, get neither: they mend only through
+   Regeneration, regenerating items, Bone Mending's +5 and spells, skills and auras, while a castle or
+   shrine still cures their poison), poison,
+   buff/summon timers, the summon limit (a house over it unbinds its newest skeletons, which get none
+   of this healing, nor a Healing Aura's or White Magic's, §2),
+   cooldowns −1, `mp = mov`, `acted = false`, recruit sites reset,
+   visibility refresh, standing orders (§4.10: a hostile in range or a healed rester ends them, a rest
+   that can no longer heal lapses),
    level-up queue.
 4. Victory when all other non-neutral factions are eliminated; defeat when the player's
    leader dies (faction eliminated immediately on leader death; its units vanish over
@@ -624,10 +751,45 @@ its vision). Layers:
   more when honor runs low only once every Arena is worked (an empty one yields nothing): idle
   commoners and resting fighters work them, and an empty Arena with honor below 60 is reason to
   recruit a commoner; the undead never plan farms (nor expand
-  the border with one) and raise mage towers when mana runs short. An `empower` phase (after level-ups)
-  spends dark energy on units standing on the castle or a mage tower while the mana income carries
-  the upkeep: Unholy Vigor for the leader and builders, Grave Might / Unholy Vigor for fighters,
-  Deadeye for shooters, Dark Wisdom for mages.
+  the border with one) and raise mage towers when mana runs short (their real mana income, after the
+  revenants' upkeep, against what raising, promotion and spells will ask).
+* **The raised dead** (§2): "is it summoned" is always `isSummoned` (bound or timed) and "does it
+  expire" `summonTurns`. Skeletons keep gear and loadouts, work and build, but never drill at a Training
+  Ground (no XP) nor channel a tower (Intellect 0); mindless workers skip the Intellect-only buildings
+  (library, house, mage tower) and favour the Strength ones (lumber camp, quarry, mines). A wounded
+  skeleton falls back only when it mends standing still (`mendsWhileStill`: Bone Mending, Regeneration
+  or a regenerating item), and then only out of reach, to the safest hex toward the castle, not to a
+  healing site; any other fights on.
+  * *Raising.* For a house that raises its dead the army target is still `3 + round/3`, capped by its
+    free summon slots (one kept for a builder it still wants) instead of the upkeep room, and its bound
+    skeletons count toward the army (only timed summons do not). It raises skeletons while a slot is
+    free (`summonRoomError`) and the mana is spendable, without the upkeep test (they pay none),
+    preferring weapon presets and never a mage preset (mages come from promotion).
+  * *Promotion.* A `promote` phase, after level-ups and before `empower`, promotes bound units standing
+    on a promotion site (on or next to an own castle or mage tower, `isPromotionSite`) while the house
+    can pay `PROMOTE_COST` (the 20 gold, and the 25 mana with the war reserve left) and its mana income
+    can carry another 0.5 upkeep (or 40 mana stays after paying). Mage-track skeletons go first (they
+    become the channelers), then the best-geared armed fighter; builders and unarmed skeletons are never
+    promoted. A fighter qualifies while the house has fewer revenants than `revenantTarget(round)` =
+    2 + ⌊round/10⌋ (`wantsRevenants`; timed summons are not revenants), else only from
+    `FIGHTER_PROMO_FILL` 25% pool fill (or when it is the walker below).
+  * *The walk.* While a promotion is in sight (`promotionInSight`: the mana for `PROMOTE_MANA` plus the
+    war reserve and the 20 gold each within two turns of income, the upkeep carried), one eligible
+    skeleton a turn (a mage from up to 14 hexes, a fighter up to 10; never one marching with an attacking
+    host) walks to a promotion site: a hex on or next to an own functional castle or mage tower that it
+    can enter and reach, that no other unit stands on or claimed, that no builder plans to build on and
+    that is not another channeler's tower, nearest first. A mage prefers a tower hex, fighters keep off
+    the towers and everyone keeps off the castle hex (the leader's seat), so fighters are promoted beside
+    the castle while the towers hold their channelers. A site taken later in the turn is re-picked.
+  * *Mana.* The `empower` phase (after `promote`) spends mana on revenants and the leader standing on
+    the castle or a mage tower while the mana income carries the upkeep: Unholy Vigor for the leader and
+    builders, Grave Might / Unholy Vigor for fighters, Deadeye for shooters, Dark Wisdom for mages; while
+    summon slots are free it also keeps two raises' mana. Promotion and augments leave the war reserve
+    (`warReserve`: the dearest known spell but Farsight, at most 30 in peace and 50 at war; none without
+    a working tower). A promotion is *pending* (`promotionPending`) while it is in sight and a walker
+    exists or an eligible skeleton already stands on a site; then, while the pool is under 70% full,
+    augments, spells cast in peace and Farsight leave its `PROMOTE_MANA` (`promoReserve`), while war
+    spells do not. Mana is spent before it reaches the cap.
 * **Economy planner**: target building mix by phase (opening: farm, lumber, quarry,
   house, forge, training; mid: mine, library, crystal mine, mage tower; walls near the
   castle under threat). The forge's iron (and, without iron income, a replacement Builder's
@@ -640,8 +802,8 @@ its vision). Layers:
   rival. Units step off a builder's planned site. Picks sites by scoring tiles (terrain/deposit fit, distance to
   castle, safety). A producer with no legal site in reach (a deposit beyond the border) grows the
   border toward the nearest free site with a cheap farm, house, lumber camp or quarry: within 9 hexes
-  of home, 14 for a house's first crystal mine (its towers, mages and, for the undead, the host's
-  mana depend on it). Builder units are assigned to construction sites; keeps 1 builder per
+  of home, 14 for a house's first crystal mine (its towers, mages and, for the undead, the mana that
+  raises, promotes and pays the revenants depend on it). Builder units are assigned to construction sites; keeps 1 builder per
   ~4 buildings (min 1, max 3); an idle builder does not take a mage tower's hex while a mage
   could channel there.
 * **Research**: Writing first (no library yet), Polearms against riders, Mining, Masonry when
@@ -651,19 +813,25 @@ its vision). Layers:
   Healing Light and the house's signature spell (the first on its list other than Healing Light
   and Farsight), in the order of its own list: Valen mends then blesses, Thorn and Ashen learn
   Fireball first and Healing Light after. Everything else follows
-  the house's priority list (the Ashen Covenant's then runs Wandcraft, Jewelcraft and Summon
-  Elemental before Tanning and Polearms). A wanted tech pulls in its unknown prerequisites first;
+  the house's priority list (the Ashen Covenant's takes Necromancy right after Soul Harvest, Bone
+  Mending after Arcana and Mend the Bound after Healing Light, then runs Wandcraft, Jewelcraft and
+  Summon Elemental before Tanning and Polearms, and Grave Legion right after Masonry). A wanted tech pulls in its unknown prerequisites first;
   one that waits on a building is skipped until it stands, and a building one more level short of
   a reachable tech's need (the Forge for Steelworking) is upgraded first. Fighters trade up by
   tier (club → iron → steel → enchanted), never down; without Archery the levy is not given bows.
-* **Recruitment**: keeps army size ≈ `3 + round/3` (capped by food income; living summons
-  do not count), presets chosen by flavor and available tech; crafts items when stockpile is
+* **Recruitment**: keeps army size ≈ `3 + round/3` (capped by the room in each upkeep income; timed
+  summons do not count; for a house that raises its dead the room is its free summon slots, less one
+  kept for a builder it still wants, and its bound skeletons count toward the army, above),
+  presets chosen by flavor and available tech; crafts items when stockpile is
   short. Each mage tower, standing or rising (up to two), wants a mage: until each has one the
   next recruit takes the mage track (one recruit over the army target if need be).
 * **Tactics**: for each military unit, evaluate candidate (move hex, target) pairs with
   the combat forecast: `score = expected dmg dealt × value(target) + kill prob × bonus
-  (leader ×4) − expected dmg taken × self value − exposure`. Retreat to a healing site
-  under 40% hp. Leader stays within 2 hexes of the castle unless the score of an attack is
+  (leader ×4) − expected dmg taken × self value − exposure`. Summons are spent freely: a bound
+  skeleton counts its self value ×0.5 (`BOUND_SELF_VALUE`) and discounts next-turn danger at 0.45
+  (`aggression`; an attacking army's units 0.65, near home 0.8), a timed summon ×0.4 scaled by its
+  turns left and 0.3; within 7 hexes of a leader in mortal danger any other unit but a timed summon,
+  skeletons included, fights at 0.35. Retreat to a healing site under 40% hp (skeletons: above). Leader stays within 2 hexes of the castle unless the score of an attack is
   overwhelmingly good. Units without a good attack move toward the nearest enemy
   building/unit. Target house = nearest, with a player bias by difficulty (×1/0.85/0.75 on the
   distance for easy/normal/hard) for the AI whose seat is nearest the player only; a house whose
@@ -678,7 +846,9 @@ its vision). Layers:
   at 90%) or holds two of the dearest known spell (×0.8). Farsight never drops the pool below
   the price of the dearest known war spell (at most 30, a Fireball) unless it is 60% full; an
   overflowing pool at war (two summons' worth, fewer than two guardians alive) raises a Stone
-  Elemental by the tower nearest the front. Each working tower keeps its best mage within 14
+  Elemental by the tower nearest the front. A Stone Elemental is only cast while the summon limit has
+  its 3 slots free (`summonRoomError`), guardians counted by slots; Mend the Bound goes to the cluster
+  of hurt own summoned units, as Healing Light does to hurt allies. Each working tower keeps its best mage within 14
   hexes posted on it to channel (in attack stance too, while the host keeps more than two).
 * Difficulty (`easy|normal|hard`): AI resource income ×0.8/1.0/1.3, recruitment cap.
 
@@ -704,11 +874,16 @@ its vision). Layers:
 * **Units**: rigged humanoid GLB per race × body (commoner/light/heavy/robe/leader; a
   commoner in the Padded Tunic uses `<race>_padded` when that model ships; UI portraits follow the
   same body — `<race>_padded` in the tunic, recruit cards by the preset's armour — falling back to
-  `<race>_commoner`, a leader's to a silhouette);
+  `<race>_commoner`, a leader's to a silhouette; a bound skeleton looks for `skeleton_<body>` and
+  `skeleton_padded` before the undead models, which it wears in a bone-ash tint, a little smaller, until
+  its own art ships; a revenant is the undead model as it is, and promotion rebuilds the model);
   weapons/shields attached to hand bones (`hand_R`, `hand_L`), trinket glow at the chest,
   mounts placed under the rider (rider uses `sit` pose). Animations: `idle`, `walk`,
   `attack_melee`, `attack_ranged`, `cast`, `hit`, `death`, `sit`. Faction-colored base
-  ring, HP bar + level pip billboard. Selected unit gets a pulsing ring. A unit on a
+  ring, HP bar + level pip billboard (a bound unit shows a small skull pip and no level; a timed summon
+  its hourglass). A raised skeleton rises in a violet summoning circle; a promotion draws its rune
+  circle first, then rebuilds the model as a revenant, which flashes and sparkles (an off-screen,
+  instant step just rebuilds it). Selected unit gets a pulsing ring. A unit on a
   building hex stands clear of the model on the camera side; a body hidden behind terrain
   or a building shows as a faction-colored x-ray silhouette (and stays clickable). Zoomed
   far out, units show as constant-size faction shields with level and HP.
@@ -724,7 +899,9 @@ its vision). Layers:
   damage numbers, projectiles (arrows, magic bolts), spell VFX (fireball explosion,
   heal sparkles, lightning, summon), screen shake on big hits, level-up burst.
 * **UI** (Preact DOM overlay, parchment & dark-metal theme): top bar (resources with
-  per-turn delta tooltips, round, End Turn), left unit panel (portrait — click for the unit
+  per-turn delta tooltips, round, End Turn; for a house that raises its dead the mana tooltip says
+  what a kill pays, and a **Bound** chip, "Bound 5/15", shows the summon limit with its sources and slot
+  kinds, as it does for any house with summons out), left unit panel (portrait — click for the unit
   sheet —, name, level, XP bars by category, HP, stats, 5 equipment slots with icons, attacks,
   passive / learned skills and efficiencies, status pills incl. the standing order), bottom
   **command bar** for the selected unit (`hud/CommandBar.tsx`, centred between the chronicle and
@@ -732,17 +909,27 @@ its vision). Layers:
   the command does and, greyed out, why not): *Combat* — Attack (T, the attack command below) and
   each activated skill with its cooldown (1–6); *Orders* — Rest until healed (Y), Sentry (V), Skip
   (X), lit while active, a click cancels; *Work*, as the hex allows — Build (B), Upgrade (U),
-  Recruit, Equip, Forge (F), Level up (L, glowing); *Info* — Details (C or I). Another house's
+  Recruit, Equip, Forge (F), Level up (L, glowing), and for the undead Empower (not for a skeleton) and
+  Promote (an own skeleton on or next to its castle or a mage tower, `isPromotionSite`; the **Promote**
+  window compares skeleton and revenant, cost 25 mana and 20 gold, upkeep 0.5 mana, "gains XP and levels", "keeps its gear", "frees 1 bound
+  slot"); *Info* — Details (C or I). Another house's
   unit gets Details only. A caveat that does not block (an enemy already close enough to end a new
   order) shows as an amber mark and in the tooltip. Past 12 buttons the bar goes dense (narrower
   buttons, one row at 1600 px); the last two groups wrap together, so Details never sits alone on a
   row. Right tile panel (terrain, defense, deposit, building + production, who works it and its
-  multiplier, or how to work it), bottom-right minimap (click to jump), event log,
-  modals: Research tree, Spellbook, Forge/Stockpile, Recruit, Level-Up choice, Main menu,
-  Victory/Defeat, Help (controls & rules), and the **unit sheet** (`modals/UnitSheet.tsx`, helpers
+  multiplier per resource from `workerResourceMult`, or how to work it; a mindless skeleton on an
+  Intellect building reads "adds nothing (mindless)", and a bound worker earns no work or drill XP),
+  bottom-right minimap (click to jump), event log,
+  modals: Research tree, Spellbook, Forge/Stockpile, Recruit (for a house that raises its dead:
+  "Raise the dead", the bound count, skeleton stats and the raise cost, each card without its preset's
+  perk, every card greyed with the summon
+  limit's reason once it is full), Level-Up choice, Main menu, Victory/Defeat, Help (controls & rules;
+  the Ashen Covenant, raising and the summon limit, Intellect and mana), and the **unit sheet** (`modals/UnitSheet.tsx`, helpers
   in `ui/sheet.ts`; Details, C / I or a click on the portrait): header with portrait, level, HP and
   an XP bar split by kind, condition (standing order or duty, effects with turns left, poison,
-  summon timer, where it stands and its defense there); every attribute as base + each
+  summon timer, where it stands and its defense there; a bound unit shows "Bound · 1 slot · cannot
+  learn" in place of its XP and level, and a Promote button in the footer, greyed with the reason
+  away from a promotion site); every attribute as base + each
   `statBreakdown` source = total; attacks as base + ½ stat × the multipliers that always apply,
   with situational notes and hit chance; the five slots; every augment (actives with cooldown,
   passives, building skills, efficiencies) and the level history; the seven kinds of XP (this level,
@@ -795,10 +982,12 @@ its vision). Layers:
 ```
 game/src
   core/   types.ts, hex.ts, rng.ts, events.ts             — no deps
-  data/   terrain, items, buildings, skills, research, spells, presets, factions
+  data/   terrain, items, buildings, skills, ranks, research, spells, presets, factions, elites
   sim/    pure deterministic rules (no three.js, no DOM)
           state.ts mapgen.ts pathfinding.ts combat.ts units.ts economy.ts progression.ts
           research.ts spells.ts visibility.ts turn.ts actions.ts neutral.ts orders.ts
+          houses.ts (house economies) summons.ts (summoned units, summon limit) elites.ts
+          (elite augments, promotion)
           ai/ (planner.ts tactics.ts index.ts)
   render/ three.js scene (reads GameState, never mutates it)
   ui/     Preact components (read state, dispatch actions through the controller)

@@ -56,6 +56,9 @@
   cursor: default;
 }
 .us-level small { font: 700 0.45rem/1 var(--font-head); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.05rem; }
+.us-level.us-bound { color: #f3ecff; background: radial-gradient(circle at 38% 32%, #e2d4ff, #8a5fd6 45%, #3e2470); }
+.us-level.us-bound .sym { width: 1rem; height: 1rem; }
+.us-vital .bound-strip { height: 1.1rem; font-size: 0.7rem; }
 
 .us-vitals { display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; justify-content: center; }
 .us-vital { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); align-items: center; gap: 0.6rem; }

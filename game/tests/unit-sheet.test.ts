@@ -2,15 +2,17 @@
 // to effectiveStats exactly for every kind of unit.
 import { describe, expect, it } from 'vitest';
 import type { GameState, MonsterKind, Unit, UnitStats } from '../src/core/types';
-import { COMMONER_STATS, LEADER_STATS, PRESET_LIST } from '../src/data/presets';
+import { COMMONER_STATS, LEADER_STATS, PRESET_LIST, SKELETON_STATS } from '../src/data/presets';
 import { FACTIONS, MONSTERS, PLAYABLE_FACTIONS } from '../src/data/factions';
 import { ITEMS } from '../src/data/items';
 import { PASSIVES, xpToNext } from '../src/data/skills';
 import { applyLevelOption, grantXp } from '../src/sim/progression';
 import { applyAction } from '../src/sim/actions';
 import { createGame } from '../src/sim/state';
+import { promote } from '../src/sim/elites';
 import { startTurn } from '../src/sim/turn';
 import { ARMOR_MAX, HP_PER_LEVEL, createUnit, effectiveStats, statBreakdown } from '../src/sim/units';
+import { INT_DRIVEN, isMindless, resourceList, workYield } from '../src/ui/sheet';
 import { at, makeTestState, makeTestUnit } from './helpers';
 
 const KEYS: (keyof UnitStats)[] = ['maxHp', 'str', 'dex', 'int', 'armor', 'block', 'mov', 'vis'];
@@ -114,9 +116,29 @@ describe('statBreakdown', () => {
     expectExact(s, u);
   });
 
+  it('a bound skeleton (the house mods without Intellect) and a promoted revenant add up exactly', () => {
+    const s = freshGame();
+    const sk = createUnit(s, { faction: 'ashen', pos: at(1, 1), preset: 'swordsman' });
+    expect(sk.bound).toBe(true);
+    const bd = statBreakdown(s, sk);
+    expect(bd.int.contributions.some((c) => c.kind === 'faction')).toBe(false); // mindless
+    expect(bd.int.total).toBe(0);
+    expect(bd.armor.contributions).toContainEqual(expect.objectContaining({ kind: 'faction', value: 5 }));
+    expect(bd.maxHp.base).toBe(SKELETON_STATS.maxHp);
+    expectExact(s, sk);
+    const castle = Object.values(s.buildings).find((b) => b.type === 'castle' && b.owner === 'ashen')!;
+    sk.pos = { ...castle.pos };
+    s.factions.ashen.resources.mana = 100;
+    promote(s, sk);
+    const rb = statBreakdown(s, sk);
+    expect(rb.int.total).toBe(COMMONER_STATS.int + 2);
+    expect(rb.maxHp.base).toBe(COMMONER_STATS.maxHp);
+    expectExact(s, sk);
+  });
+
   it('items, the mount, Iron Skin, buffs and the caps', () => {
     const s = freshGame();
-    const knight = createUnit(s, { faction: 'ashen', pos: at(1, 1), preset: 'knight' });
+    const knight = createUnit(s, { faction: 'ashen', pos: at(1, 1), preset: 'knight', bound: false }); // a revenant
     // Two +Armor picks (+1 block, +5% armor each): the house's 5, shield 5, plate 25 and both
     // buffs (10 + 20) then come to 75%, over the cap.
     grantXp(s, knight, 'melee', xpToNext(knight.level) + xpToNext(knight.level + 1));
@@ -163,5 +185,34 @@ describe('statBreakdown', () => {
     expect(gb.block.contributions).toEqual([]);
     expect(gb.dex.contributions).toEqual([]);
     expectExact(s, golem);
+  });
+});
+
+describe('what a worker really adds (workYield, the tile panel and the sheet read it)', () => {
+  it('a mindless skeleton adds nothing to what Intellect drives, but works raw materials', () => {
+    const s = freshGame();
+    const sk = createUnit(s, { faction: 'ashen', pos: at(1, 1), preset: 'commoner' });
+    expect(sk.bound).toBe(true);
+    expect(isMindless(effectiveStats(s, sk))).toBe(true);
+    // the Ashen castle: gold, mana and research, all Intellect-driven: it yields as if unworked
+    const castle = workYield(sk, ['gold', 'mana', 'research']);
+    expect(castle.live).toEqual([]);
+    expect(castle.dead).toEqual(['gold', 'mana', 'research']);
+    const camp = workYield(sk, ['wood']);
+    expect(camp.live).toEqual(['wood']);
+    expect(camp.hi).toBeGreaterThan(1);
+    const mixed = workYield(sk, ['wood', 'gold']);
+    expect(mixed.live).toEqual(['wood']);
+    expect(mixed.dead).toEqual(['gold']);
+    expect(resourceList(INT_DRIVEN)).toBe('research, gold and mana');
+  });
+
+  it('a revenant (or any living worker) adds its multiplier everywhere', () => {
+    const s = freshGame();
+    const rev = createUnit(s, { faction: 'ashen', pos: at(1, 1), preset: 'commoner', bound: false });
+    expect(isMindless(effectiveStats(s, rev))).toBe(false);
+    const y = workYield(rev, ['gold', 'mana', 'research']);
+    expect(y.dead).toEqual([]);
+    expect(y.lo).toBeGreaterThanOrEqual(y.base);
   });
 });

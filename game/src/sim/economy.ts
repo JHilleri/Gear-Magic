@@ -17,6 +17,7 @@ import { canBuildWith, createUnit, eff, mainAttackKind, statsOf } from './units'
 import { ALL_RESOURCES, baseOutput, buildingName, factionCost, houseForbids, itemCost, producesFor, recruitCost, unitUpkeep, workedOnly } from './houses';
 import { buildingUnlocked, hasTech, itemUnlocked, presetTechs, presetUnlocked, resourceMult } from './research';
 import { computeVisibility } from './visibility';
+import { BOUND_SLOTS, raisesDead, summonRoomError } from './summons';
 import { manaCap } from './spells';
 import { applyDamage } from './combat';
 import {
@@ -29,7 +30,7 @@ export { unitUpkeep };
 // ───────────────────────────── resources ─────────────────────────────
 
 export function emptyResources(): Resources {
-  return { gold: 0, food: 0, wood: 0, stone: 0, iron: 0, crystal: 0, mana: 0, research: 0, honor: 0, dark: 0 };
+  return { gold: 0, food: 0, wood: 0, stone: 0, iron: 0, crystal: 0, mana: 0, research: 0, honor: 0 };
 }
 
 export function canAfford(res: Resources, cost: ResourceCost): boolean {
@@ -67,18 +68,18 @@ export function formatCost(cost: ResourceCost): string {
   const parts: string[] = [];
   for (const k of RESOURCE_ORDER) {
     const c = cost[k];
-    if (c) parts.push(`${Math.round(c * 10) / 10} ${k === 'dark' ? 'dark energy' : k}`);
+    if (c) parts.push(`${Math.round(c * 10) / 10} ${k}`);
   }
   return parts.length ? parts.join(', ') : 'free';
 }
 
 /** The resources missing to pay `cost` (for error messages). */
-function missing(res: Resources, cost: ResourceCost): string {
+export function missing(res: Resources, cost: ResourceCost): string {
   const parts: string[] = [];
   for (const k of RESOURCE_ORDER) {
     const c = cost[k] ?? 0;
     const have = res[k] ?? 0;
-    if (c > 0 && have + 1e-9 < c) parts.push(`${Math.ceil(c - have)} ${k === 'dark' ? 'dark energy' : k}`);
+    if (c > 0 && have + 1e-9 < c) parts.push(`${Math.ceil(c - have)} ${k}`);
   }
   return `Not enough resources (need ${parts.join(', ')} more)`;
 }
@@ -318,15 +319,20 @@ export function startUpgrade(state: GameState, unit: Unit): GameEvent[] {
 /** Which worker efficiency boosts a resource. */
 const RESOURCE_EFF: Record<ResourceId, EfficiencyId> = {
   gold: 'trade', food: 'farming', wood: 'gathering', stone: 'mining', iron: 'mining', crystal: 'mining', mana: 'mana', research: 'research',
-  honor: 'trade', dark: 'trade',
+  honor: 'trade',
 };
 
 /** Output share a worker adds per point of the stat that drives a resource (DESIGN §4.1). */
 export const STAT_YIELD = 0.03;
-/** The worker attribute that drives a resource: Strength for raw materials and honor, Intellect for research and gold. */
+/** The worker attribute that drives a resource: Strength for raw materials and honor, Intellect for research, gold and mana. */
 export const YIELD_STAT: Partial<Record<ResourceId, 'str' | 'int'>> = {
-  wood: 'str', stone: 'str', iron: 'str', crystal: 'str', honor: 'str', research: 'int', gold: 'int',
+  wood: 'str', stone: 'str', iron: 'str', crystal: 'str', honor: 'str', research: 'int', gold: 'int', mana: 'int',
 };
+/**
+ * A worker below this Intellect is mindless (a skeleton, DESIGN §5): it adds nothing to the output
+ * Intellect drives (research, gold, mana), which comes out as if the building were unworked.
+ */
+export const MINDLESS_INT = 1;
 
 /** What `worker`'s attributes multiply resource `k` of its building by: +3% per point of the driving stat. */
 export function statYieldMult(worker: Unit, k: ResourceId): number {
@@ -374,7 +380,8 @@ export function hasWorkableOutput(type: BuildingId, f?: FactionId | null): boole
 }
 
 /**
- * The unit working `b`, or null: an own unit standing on it (not a monster or summon) while it is
+ * The unit working `b`, or null: an own unit standing on it (not a monster or timed summon; a bound
+ * skeleton works, DESIGN §5) while it is
  * functional and produces something. Builder's Tools are not needed: they only make the work
  * better (WORKER_MULT vs BARE_WORKER_MULT). DESIGN §5.
  */
@@ -401,9 +408,11 @@ export function industryOf(worker: Unit): number {
 /**
  * Everything `worker` multiplies resource `k` of its building by: ×2 with Builder's Tools (×1.5
  * bare-handed), ×1.25 per rank of Industrious, times its building and resource efficiencies (each pick is a clean +25% of the
- * whole output). buildingOutput and the tile panel's "worked by" line both read it.
+ * whole output). buildingOutput and the tile panel's "worked by" line both read it. A mindless worker
+ * (Intellect below MINDLESS_INT) brings ×1 to the Intellect-driven resources.
  */
 export function workerResourceMult(worker: Unit, k: ResourceId): number {
+  if (YIELD_STAT[k] === 'int' && statsOf(worker).int < MINDLESS_INT) return 1;
   return workerMult(worker) * eff(worker, 'building') * eff(worker, RESOURCE_EFF[k]) * statYieldMult(worker, k);
 }
 
@@ -496,7 +505,7 @@ export function factionIncome(state: GameState, faction: FactionId): Resources {
 const UPKEEP_SHORTFALL: { res: ResourceId; text: (hp: number) => string }[] = [
   { res: 'food', text: (hp) => `Your people are starving! Every unit loses ${hp} HP. Build farms or reduce your army.` },
   { res: 'honor', text: (hp) => `Without honor your warriors turn on each other! Every unit loses ${hp} HP. Fight, work an Arena or reduce your warband.` },
-  { res: 'mana', text: (hp) => `The binding magic fails! Every risen unit loses ${hp} HP. Raise more mana or reduce your host.` },
+  { res: 'mana', text: (hp) => `The binding magic fails! Every revenant loses ${hp} HP. Raise more mana or reduce your host.` },
 ];
 
 /** Add income at turn start; an unpaid upkeep (food, honor, mana) hurts the units that draw it; clamp mana to cap. Updates faction.income. Research points are not stockpiled: turn.startTurn feeds `income.research` into the current project. */
@@ -670,8 +679,13 @@ export function canRecruit(state: GameState, site: BuildingInstanceId, preset: P
   if (b.recruitedThisTurn) return 'Already recruited here this turn';
   if (!presetUnlocked(state, f, preset)) {
     // Every tech still missing, once each, in the order of the preset's items.
-    const techs = presetTechs(preset).filter((t) => !hasTech(state, f, t));
+    const techs = presetTechs(preset, raisesDead(f)).filter((t) => !hasTech(state, f, t));
     return `Requires research: ${techs.length ? techs.map((t) => TECHS[t].name).join(', ') : 'unknown'}`;
+  }
+  // A house that raises its dead raises a bound skeleton: it needs a free summon slot (DESIGN §2).
+  if (raisesDead(f)) {
+    const room = summonRoomError(state, f, BOUND_SLOTS);
+    if (room) return room;
   }
   const cost = presetCost(preset, f);
   if (!canAfford(fs.resources, cost)) return missing(fs.resources, cost);
@@ -691,8 +705,8 @@ export function recruit(state: GameState, site: BuildingInstanceId, preset: Pres
   u.moved = false;
   u.justSpawned = true; // cannot move this turn (Haste/Rally included) nor capture where it appeared
   b.recruitedThisTurn = true;
-  const events: GameEvent[] = [{ type: 'unitSpawned', unit: u.id, pos: { ...pos }, reason: 'recruit' }];
-  events.push(...logFor(state, [f], `${u.name} the ${PRESETS[preset].name} joins your ranks.`, 'info', f));
+  const events: GameEvent[] = [{ type: 'unitSpawned', unit: u.id, pos: { ...pos }, reason: u.bound ? 'raise' : 'recruit' }];
+  events.push(...logFor(state, [f], u.bound ? `${u.name} rises from the grave.` : `${u.name} the ${PRESETS[preset].name} joins your ranks.`, 'info', f));
   const leader = fs.leaderId != null ? state.units[String(fs.leaderId)] : undefined;
   if (leader) events.push(...giveXp(state, leader, 'leader', 2));
   computeVisibility(state, f);

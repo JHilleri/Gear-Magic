@@ -63,6 +63,10 @@ function unlockLines(t: TechDef, done: ReadonlySet<TechId>): { icon: string; tex
   if (bo?.damageMult) out.push({ icon: 'techs/tactics.png', text: `+${Math.round((bo.damageMult - 1) * 100)}% damage for all units` });
   if (bo?.levelOptions) out.push({ icon: 'skills/stat_int.png', text: `Level-ups offer ${3 + bo.levelOptions} options instead of 3` });
   if (bo?.maxBuildingLevel) out.push({ icon: 'techs/architecture.png', text: `Buildings upgrade to level ${bo.maxBuildingLevel}` });
+  // The undead's necromancy (DESIGN §2), generic over summoned units.
+  if (bo?.killMult) out.push({ icon: 'resources/mana.png', text: `+${Math.round((bo.killMult - 1) * 100)}% from every kill reward` });
+  if (bo?.summonSlots) out.push({ icon: 'skills/bound.png', text: `+${bo.summonSlots} summon slots` });
+  if (bo?.summonHeal) out.push({ icon: 'skills/bonemending.png', text: `Summoned units mend ${bo.summonHeal} HP each turn` });
   return out;
 }
 

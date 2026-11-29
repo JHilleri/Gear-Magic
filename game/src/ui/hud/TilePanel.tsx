@@ -9,14 +9,15 @@ import { TECH_LIST } from '../../data/research';
 import { TERRAIN } from '../../data/terrain';
 import { baseOutput, buildingDescription, buildingName, workedOnly } from '../../sim/houses';
 import {
-  BARE_WORKER_MULT, buildingOutput, industryOf, buildingXpPerTurn, hasWorkableOutput, maxBuildingLevel, siteError, territoryOwner, workerMult, workerOf,
-  WORK_XP, WORKER_MULT, workerResourceMult,
+  BARE_WORKER_MULT, buildingOutput, industryOf, buildingXpPerTurn, hasWorkableOutput, maxBuildingLevel, MINDLESS_INT, siteError, territoryOwner, workerOf,
+  WORK_XP, WORKER_MULT,
 } from '../../sim/economy';
 import { buildingUnlocked } from '../../sim/research';
+import { raisesDead, summonLimit, summonSlotsUsed } from '../../sim/summons';
 import { canBuildWith } from '../../sim/units';
 import { Bar, Btn, Output, TipCard } from '../common';
 import { UpgradeDetails } from './UpgradeInfo';
-import { fmtMult } from '../sheet';
+import { fmtMult, INT_DRIVEN, resourceList, workYield } from '../sheet';
 import { useUi } from '../ctx';
 import { Emblem, Icon, Sym } from '../icons';
 import { tip } from '../tooltip';
@@ -67,8 +68,12 @@ function WorkerLine({ s, b, own }: { s: GameState; b: Building; own: boolean }) 
   if (!safe(() => hasWorkableOutput(b.type, b.owner), false)) return null;
   const w = safe(() => workerOf(s, b), null);
   if (!w) {
+    // A house that raises its dead mostly has skeletons to hand: they add nothing to what Intellect drives.
+    const intRes = safe(() => raisesDead(b.owner!), false)
+      ? INT_DRIVEN.filter((k) => (safe(() => baseOutput(b.type, b.owner), BUILDINGS[b.type].output)[k] ?? 0) > 0) : [];
+    const skel = intRes.length ? ` A bound skeleton is mindless: it adds nothing to ${resourceList(intRes)}, which Intellect drives, and earns no XP.` : '';
     return own ? (
-      <div class="tp-note t-dim" {...tip(`Any of your units (not a creature) standing on a finished building that produces something works it. Tools work it better, a worker's efficiencies add on top, and it earns ${WORK_XP} XP each turn it does not act.`)}>
+      <div class="tp-note t-dim" {...tip(`Any of your units (not a creature) standing on a finished building that produces something works it. Tools work it better, a worker's efficiencies add on top, and it earns ${WORK_XP} XP each turn it does not act.${skel}`)}>
         <Sym name="hammer" />
         <span>{workedOnly(b.type, b.owner) ? 'Nobody works it, so it yields nothing: a unit here makes it' : 'Nobody works it: a unit here adds'} {fmtMult(BARE_WORKER_MULT)} ({fmtMult(ITEMS.stonetools.workMult ?? WORKER_MULT)} with Stone Tools, {fmtMult(WORKER_MULT)} with Iron Tools).</span>
       </div>
@@ -76,19 +81,31 @@ function WorkerLine({ s, b, own }: { s: GameState; b: Building; own: boolean }) 
   }
   const tools = safe(() => canBuildWith(w), false);
   const toolName = w.equipment.main ? ITEMS[w.equipment.main].name : 'tools';
-  const base = safe(() => workerMult(w), BARE_WORKER_MULT);
-  // With efficiencies the multiplier can differ per resource (a castle: gold, food, research).
+  // With efficiencies the multiplier can differ per resource (a castle: gold, food, research); a
+  // mindless worker (a skeleton) adds nothing to what Intellect drives (economy.workerResourceMult).
   const yields = safe(() => baseOutput(b.type, b.owner), BUILDINGS[b.type].output);
   const res = (Object.keys(yields) as ResourceId[]).filter((k) => (yields[k] ?? 0) > 0);
-  const totals = res.map((k) => safe(() => workerResourceMult(w, k), base));
-  const lo = Math.min(...totals);
-  const hi = Math.max(...totals);
+  const { base, live, dead, lo, hi } = workYield(w, res);
   const withEff = hi > base + 1e-9;
+  const how = `${fmtMult(base)} ${tools ? `with ${toolName}` : 'bare-handed'}`;
+  const mindless = dead.length ? `${w.name} is mindless (Intellect below ${MINDLESS_INT}): it adds nothing to ${resourceList(dead)}, which Intellect drives` : '';
+  // A bound skeleton never learns (sim giveXp): no work XP for it.
+  const xp = w.bound ? ' A bound skeleton earns no XP.' : ` It earns ${WORK_XP} XP each turn it does not act.`;
+  if (!live.length) {
+    return (
+      <div class="tp-note tp-worker" {...tip(`${mindless}, so the building yields what it would unworked.${xp}`)}>
+        <Sym name="hammer" />
+        <span>Worked by <b>{w.name}</b>: <span class="t-warn">adds nothing (mindless)</span></span>
+      </div>
+    );
+  }
+  const on = dead.length ? ` to ${resourceList(live)}` : '';
   return (
-    <div class="tp-note tp-worker" {...tip(`${w.name} stands here and works it: ${fmtMult(base)} ${tools ? `with ${toolName}` : `bare-handed (${fmtMult(WORKER_MULT * industryOf(w))} with Iron Tools)`}${withEff ? `, times its work efficiencies: ${lo === hi ? fmtMult(hi) : `${fmtMult(lo)}–${fmtMult(hi)}`} in all` : ''}. It earns ${WORK_XP} XP each turn it does not act.`)}>
+    <div class="tp-note tp-worker" {...tip(`${w.name} stands here and works it: ${how}${tools ? '' : ` (${fmtMult(WORKER_MULT * industryOf(w))} with Iron Tools)`}${on}${withEff ? `, times its work efficiencies: ${lo === hi ? fmtMult(hi) : `${fmtMult(lo)}–${fmtMult(hi)}`} in all` : ''}.${mindless ? ` ${mindless}.` : ''}${xp}`)}>
       <Sym name="hammer" />
-      <span>Worked by <b>{w.name}</b>: {fmtMult(base)} {tools ? `with ${toolName}` : 'bare-handed'}
-        {withEff && <span class="t-good"> ({lo === hi ? fmtMult(hi) : `up to ${fmtMult(hi)}`} with its efficiencies)</span>}</span>
+      <span>Worked by <b>{w.name}</b>: {how}{on}
+        {withEff && <span class="t-good"> ({lo === hi ? fmtMult(hi) : `up to ${fmtMult(hi)}`} with its efficiencies)</span>}
+        {dead.length > 0 && <span class="t-warn"> · nothing to {resourceList(dead)} (mindless)</span>}</span>
     </div>
   );
 }
@@ -106,6 +123,8 @@ function BuildingSection({ s, b, visible }: { s: GameState; b: Building; visible
   const viewer = viewerOf(s);
   const def = BUILDINGS[b.type];
   const own = b.owner === viewer;
+  // A house that raises its dead raises bound skeletons here (DESIGN §2).
+  const raises = !!b.owner && safe(() => raisesDead(b.owner!), false);
   const owner = b.owner ? FACTIONS[b.owner] : null;
   const complete = isComplete(b);
   const underConstruction = b.buildLeft > 0;
@@ -155,11 +174,14 @@ function BuildingSection({ s, b, visible }: { s: GameState; b: Building; visible
         {def.heal ? <span class="tag" {...tip('Healing for own units at the start of each turn')}>Heals {def.heal}</span> : null}
         {def.xpPerTurn ? (() => {
           // The drill teaches the unit stationed here in its own trade (a bowman: ranged).
-          const trainee = worker && worker.faction === b.owner && !worker.monster ? worker : undefined;
+          // A bound skeleton never learns (sim giveXp): the chip then reads as for an empty ground.
+          const stationed = worker && worker.faction === b.owner && !worker.monster ? worker : undefined;
+          const trainee = stationed && !stationed.bound ? stationed : undefined;
           const x = safe(() => buildingXpPerTurn(b, trainee), null) ?? { cat: def.xpPerTurn.cat, amount: def.xpPerTurn.amount };
           const alt = !trainee && def.xpPerTurn.rangedCat ? def.xpPerTurn.rangedCat : null;
+          const none = stationed?.bound ? ` ${stationed.name} is a bound skeleton and learns nothing here.` : '';
           return (
-            <span class="tag" {...tip(alt ? `Drill XP for a unit stationed here: ${XP_NAMES[x.cat]}, or ${XP_NAMES[alt]} for a unit with a bow` : `Drill XP for ${trainee ? trainee.name : 'a unit stationed here'}`)}>
+            <span class="tag" {...tip((alt ? `Drill XP for a unit stationed here: ${XP_NAMES[x.cat]}, or ${XP_NAMES[alt]} for a unit with a bow.` : `Drill XP for ${trainee ? trainee.name : 'a unit stationed here'}.`) + none)}>
               +{x.amount} {XP_NAMES[x.cat]}{alt ? ` / ${XP_NAMES[alt]}` : ''} XP/turn
             </span>
           );
@@ -173,7 +195,7 @@ function BuildingSection({ s, b, visible }: { s: GameState; b: Building; visible
           <span class="tp-row-label">Upgrade to level {b.level + 1}</span>
           <UpgradeDetails s={s} b={b} have={s.factions[viewer]?.resources}
             builder={worker && worker.faction === viewer && safe(() => canBuildWith(worker), false) ? worker : undefined}
-            stationed={worker && worker.faction === b.owner && !worker.monster ? worker : undefined} />
+            stationed={worker && worker.faction === b.owner && !worker.monster && !worker.bound ? worker : undefined} />
           <div class="tp-note t-dim">
             {maxLvl <= b.level
               ? `Requires research: ${TECH_LIST.find((t) => (t.bonus?.maxBuildingLevel ?? 0) > b.level)?.name ?? 'Architecture'}`
@@ -183,16 +205,17 @@ function BuildingSection({ s, b, visible }: { s: GameState; b: Building; visible
       )}
       {def.recruits && (
         <div class="tp-recruits">
-          <span class="tp-row-label">Recruits</span>
-          <span class="t-dim">{def.recruits.map((p) => PRESETS[p].name).join(', ')}{b.type === 'castle' ? ' (leader must be present)' : ''}</span>
+          <span class="tp-row-label">{raises ? 'Raises' : 'Recruits'}</span>
+          <span class="t-dim">{def.recruits.map((p) => PRESETS[p].name).join(', ')}{b.type === 'castle' ? ' (leader must be present)' : ''}
+            {raises && own && <> · Bound {safe(() => summonSlotsUsed(s, viewer), 0)}/{safe(() => summonLimit(s, viewer), 0)}</>}</span>
         </div>
       )}
 
       {own && visible && complete && (
         <div class="tp-actions">
           {def.recruits && (
-            <Btn icon="recruit" disabled={!myTurn} reason={b.recruitedThisTurn ? 'Already recruited here this turn' : !myTurn ? 'Not your turn' : null}
-              onClick={() => store.openModal('recruit', { site: b.id })} title={`Recruit at this ${safe(() => buildingName(b.type, b.owner), def.name)}`}>Recruit</Btn>
+            <Btn icon="recruit" disabled={!myTurn} reason={b.recruitedThisTurn ? `Already ${raises ? 'raised' : 'recruited'} here this turn` : !myTurn ? 'Not your turn' : null}
+              onClick={() => store.openModal('recruit', { site: b.id })} title={`${raises ? 'Raise the dead' : 'Recruit'} at this ${safe(() => buildingName(b.type, b.owner), def.name)}`}>{raises ? 'Raise' : 'Recruit'}</Btn>
           )}
           {b.type === 'forge' && (
             <Btn icon="forge" disabled={!myTurn} reason={!myTurn ? 'Not your turn' : null}

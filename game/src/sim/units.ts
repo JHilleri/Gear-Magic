@@ -9,13 +9,14 @@ import { BUILDINGS } from '../data/buildings';
 import { PRESETS, COMMONER_STATS, LEADER_PERKS, LEADER_STATS } from '../data/presets';
 import { TECHS } from '../data/research';
 import { ACTIVES, LEVEL_OPTION_BY_ID, PASSIVES, zeroXp } from '../data/skills';
-import { augmentRank, extraMov, fortifyArmor, ironskinBlock, isUpgradable, rankedName, type AugmentId } from '../data/ranks';
+import { augmentRank, extraMov, fortifyArmor, ironskinBlock, isUpgradable, maxRank, rankedName, type AugmentId } from '../data/ranks';
 import { ELITES } from '../data/elites';
 import { SPELLS } from '../data/spells';
 import { tileIndex } from '../core/hex';
 import { Rng, rand } from '../core/rng';
 import { NAME_MAX, appearanceError, cleanShape, hasAppearance, rollAppearance, rollGender } from '../data/appearance';
 import { buildingAt, isOperational, newId } from './state';
+import { raisesDead } from './summons';
 import { itemUnlocked } from './research';
 
 export interface CreateUnitOpts {
@@ -29,6 +30,11 @@ export interface CreateUnitOpts {
   gender?: Gender;
   name?: string;
   level?: number;
+  /**
+   * Bound (a raised skeleton, DESIGN §2). Default: true for a non-leader, non-monster unit of a house
+   * that raises its dead; false makes a full-bodied unit there (a revenant, migrations, tests).
+   */
+  bound?: boolean;
 }
 
 export const ARMOR_MAX = 70;
@@ -61,7 +67,7 @@ export function learnOption(unit: Unit, def: SkillOptionDef): void {
       if (rank === 0) {
         if (def.kind === 'passive') unit.passives.push(def.passive!);
         else unit.actives.push(def.active!);
-      } else if (isUpgradable(id)) {
+      } else if (isUpgradable(id) && rank < maxRank(id)) {
         (unit.ranks ??= {})[id] = rank + 1;
       }
       break;
@@ -165,23 +171,40 @@ function pickUnitName(state: GameState, faction: FactionId, female = false): str
   return `${pool[Math.floor(rand(state) * pool.length)]} ${state.nextId}`;
 }
 
-/** Create a unit (base stats = commoner/leader/monster + race mods), add it to state.units. */
+/**
+ * The level-1 body of a house unit with its house's stat mods: a bound unit gets the house's raised
+ * body (`unitBase`, the skeleton) and every mod but Intellect (it is mindless, DESIGN §2); anyone else
+ * the commoner's body and every mod (a revenant). Leaders use LEADER_STATS instead (createUnit).
+ */
+export function houseBody(faction: FactionId, bound: boolean): UnitStats {
+  const fdef = FACTIONS[faction];
+  const base: UnitStats = { ...(bound ? fdef?.unitBase ?? COMMONER_STATS : COMMONER_STATS) };
+  const mods = fdef?.statMods ?? {};
+  for (const k of STAT_KEYS) if (!(bound && k === 'int')) base[k] += mods[k] ?? 0;
+  return base;
+}
+
+/** Create a unit (base stats = commoner/leader/monster/skeleton + race mods), add it to state.units. */
 export function createUnit(state: GameState, opts: CreateUnitOpts): Unit {
   const isLeader = !!opts.isLeader && !opts.monster;
   const mdef = opts.monster ? MONSTERS[opts.monster] : undefined;
   const race: RaceId = opts.race ?? (mdef ? 'monster' : FACTIONS[opts.faction].race);
+  // A house that raises its dead raises bound skeletons (DESIGN §2), unless told otherwise.
+  const bound = !mdef && !isLeader && (opts.bound ?? raisesDead(opts.faction));
 
-  // The house's own unit body (undead: half the commoner's, DESIGN §2); leaders are leaders everywhere.
-  const fdef0 = FACTIONS[opts.faction];
-  const base: UnitStats = mdef ? { ...mdef.stats } : { ...(isLeader ? LEADER_STATS : fdef0?.unitBase ?? COMMONER_STATS) };
-  if (!mdef) {
+  // The house's own unit body; leaders are leaders everywhere.
+  let base: UnitStats;
+  if (mdef) base = { ...mdef.stats };
+  else if (isLeader) {
+    base = { ...LEADER_STATS };
     const mods = FACTIONS[opts.faction]?.statMods ?? {};
     for (const k of STAT_KEYS) base[k] += mods[k] ?? 0;
-  }
+  } else base = houseBody(opts.faction, bound);
   const startLevel = mdef ? mdef.level : 1;
   // Trained specialists (and every leader) start at level 2 with their trade's base perk (DESIGN §4.7).
-  const perks = mdef ? [] : isLeader ? LEADER_PERKS : (opts.preset ? PRESETS[opts.preset].perks ?? [] : []);
-  const level = Math.max(0, Math.floor(opts.level ?? (mdef ? mdef.level : isLeader || perks.length ? 2 : 1)));
+  // Bound units never learn: no preset perks, always level 1.
+  const perks = mdef || bound ? [] : isLeader ? LEADER_PERKS : (opts.preset ? PRESETS[opts.preset].perks ?? [] : []);
+  const level = bound ? 1 : Math.max(0, Math.floor(opts.level ?? (mdef ? mdef.level : isLeader || perks.length ? 2 : 1)));
   base.maxHp += HP_PER_LEVEL * Math.max(0, level - Math.max(1, startLevel));
 
   const id = newId(state);
@@ -220,6 +243,7 @@ export function createUnit(state: GameState, opts: CreateUnitOpts): Unit {
     if (opts.monster === 'elemental') unit.summonTurns = 8;
     if (opts.faction === 'neutral') unit.home = { q: opts.pos.q, r: opts.pos.r };
   }
+  if (bound) unit.bound = true;
   if (opts.preset && !mdef) {
     for (const it of PRESETS[opts.preset].items) unit.equipment[ITEMS[it].slot] = it;
   }
@@ -301,7 +325,7 @@ function sumStats(unit: Unit, sink?: StatSink): UnitStats {
     s.mov += v;
     sink?.('mov', { source: rankedName(PASSIVES[p].name, r), kind: 'passive', value: v, passive: p });
   }
-  // Undead elite augments, bought with dark energy (DESIGN §2).
+  // Undead elite augments, bought with mana (DESIGN §2).
   for (const [id, rank] of Object.entries(unit.elite ?? {}) as [EliteId, number][]) {
     const def = ELITES[id];
     if (!def || !rank) continue;
@@ -319,6 +343,11 @@ function sumStats(unit: Unit, sink?: StatSink): UnitStats {
   clampStat(s, 'armor', 0, ARMOR_MAX, sink);
   clampStat(s, 'block', 0, Infinity, sink);
   clampStat(s, 'mov', 1, Infinity, sink);
+  // A bound skeleton is mindless (DESIGN §2): no wand, robe or ring gives it a mind to work or cast with.
+  if (unit.bound && s.int > 0) {
+    sink?.('int', { source: 'Mindless (bound)', kind: 'other', value: -s.int });
+    s.int = 0;
+  }
   clampStat(s, 'maxHp', 1, Infinity, sink);
   clampStat(s, 'vis', 1, Infinity, sink);
   clampStat(s, 'str', 0, Infinity, sink);
@@ -353,8 +382,12 @@ export function statBreakdown(state: GameState, unit: Unit): StatBreakdown {
     out[k].contributions.push(c);
   };
   if (!unit.monster) {
+    // (a bound unit skips the house's Intellect: houseBody)
     const fdef = FACTIONS[unit.faction];
-    for (const k of STAT_KEYS) fromBase(k, { source: fdef?.name ?? unit.faction, kind: 'faction', value: fdef?.statMods[k] ?? 0 });
+    for (const k of STAT_KEYS) {
+      if (unit.bound && k === 'int') continue;
+      fromBase(k, { source: fdef?.name ?? unit.faction, kind: 'faction', value: fdef?.statMods[k] ?? 0 });
+    }
   }
   // createUnit adds HP_PER_LEVEL per level above the starting one, and each level-up as many again.
   const startLevel = Math.max(1, unit.monster ? MONSTERS[unit.monster]?.level ?? 1 : 1);

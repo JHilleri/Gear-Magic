@@ -4,7 +4,7 @@ import {
   createUnit, effectiveStats, getAttackDefs, isMounted, canBuildWith, bodyVariant, eff,
   canEquip, equip, canUnequip, unequip, unitValue, assignAppearance,
 } from '../src/sim/units';
-import { COMMONER_STATS, LEADER_STATS, UNDEAD_STATS } from '../src/data/presets';
+import { COMMONER_STATS, LEADER_STATS, SKELETON_STATS } from '../src/data/presets';
 import { FACTIONS, MONSTERS } from '../src/data/factions';
 import { FISTS_ATTACK } from '../src/data/items';
 import { BEARDS, EYE_COLORS, FACES, HAIR_COLORS, HAIR_STYLES } from '../src/data/appearance';
@@ -24,16 +24,24 @@ describe('createUnit', () => {
     expect(u.xpByCat).toEqual({ melee: 0, ranged: 0, building: 0, civic: 0, explore: 0, leader: 0, magic: 0 });
   });
 
-  it('applies each house\'s body: human dex, orc Regeneration, the undead\'s half-strength dead (not the leader)', () => {
+  it('applies each house\'s body: human dex, orc Regeneration, the undead\'s bound skeletons (not the leader)', () => {
     const s = makeTestState();
     expect(createUnit(s, { faction: 'valen', pos: at(1, 1) }).base.dex).toBe(COMMONER_STATS.dex + 1);
     const o = createUnit(s, { faction: 'thorn', pos: at(1, 3) });
     expect(o.passives).toEqual(['regeneration']);
     expect(o.base.maxHp).toBe(COMMONER_STATS.maxHp + 5);
     const d = createUnit(s, { faction: 'ashen', pos: at(1, 2) });
-    expect(d.base).toEqual({ ...UNDEAD_STATS, int: UNDEAD_STATS.int + 2, armor: 5 });
-    expect(d.base.maxHp).toBe(15);
+    // A skeleton: frail and mindless (the house's +2 Intellect skipped), bound, level 1.
+    expect(d.base).toEqual({ ...SKELETON_STATS, armor: 5 });
+    expect(d.base.maxHp).toBe(SKELETON_STATS.maxHp);
+    expect(d.base.int).toBe(0);
+    expect(d.bound).toBe(true);
+    expect(d.level).toBe(1);
     expect(d.race).toBe('undead');
+    // A revenant (not bound): the commoner's body and every house mod.
+    const r = createUnit(s, { faction: 'ashen', pos: at(3, 2), bound: false });
+    expect(r.bound).toBeUndefined();
+    expect(r.base).toEqual({ ...COMMONER_STATS, int: COMMONER_STATS.int + 2, armor: 5 });
     const lich = createUnit(s, { faction: 'ashen', pos: at(2, 2), isLeader: true, level: 1 });
     expect(lich.base.maxHp).toBe(LEADER_STATS.maxHp); // the leader is no half-strength husk
   });

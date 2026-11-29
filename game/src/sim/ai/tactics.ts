@@ -8,7 +8,7 @@ import { tileDefense } from '../combat';
 import { fireboltOf, volleyProfile, whirlwindVictims } from '../skills';
 import { baseOutput, producesFor, workedOnly } from '../houses';
 import { augmentRank } from '../../data/ranks';
-import { canBuildAt, computeTerritory } from '../economy';
+import { canBuildAt, computeTerritory, YIELD_STAT } from '../economy';
 import { canBuildWith, getAttackDefs } from '../units';
 import { isExplored, isVisible } from '../visibility';
 import { moveCost } from '../pathfinding';
@@ -19,7 +19,12 @@ import { moveToward, safestHex } from './movement';
 import { getStrategy } from './strategy';
 import { attackersOn, exposureAt, threatens } from './threat';
 import type { Ctx, PendingAttack, PlanKind, Strategy } from './types';
-import { attempt, claim, claimedByOther, flankAt, forecastCached, idxOf, isArmed, isHeldSite, maxHp, mhp, powerOf, reachOf, unitsNear, val } from './util';
+import {
+  attempt, claim, claimedByOther, flankAt, forecastCached, idxOf, intOnly, isArmed, isHeldSite, isMindless, maxHp, mhp, powerOf, reachOf, unitsNear, val,
+} from './util';
+import { promotionSiteOf } from './undead';
+import { mendsWhileStill } from '../orders';
+import { isSummoned } from '../summons';
 
 const FLAT = new Set<string>(FLAT_TERRAIN);
 const LEADER_KILL_BONUS = 700;
@@ -65,18 +70,24 @@ function targetValue(ctx: Ctx, t: Unit): number {
   return v;
 }
 
-/** Own value, scaled down for temporary summons. */
+/** A bound skeleton's worth against its price (DESIGN §2): raised again for a little mana, it is spent freely. */
+const BOUND_SELF_VALUE = 0.5;
+
+/** Own value, scaled down for temporary summons and bound skeletons (both cheap to replace). */
 function selfValue(ctx: Ctx, u: Unit): number {
   const v = val(ctx, u);
-  return u.summonTurns ? v * 0.4 * Math.min(1, u.summonTurns / 4) : v;
+  if (u.summonTurns) return v * 0.4 * Math.min(1, u.summonTurns / 4);
+  return u.bound ? v * BOUND_SELF_VALUE : v;
 }
 
-/** How much the unit discounts next-turn danger (lower = bolder). */
-function aggression(ctx: Ctx, u: Unit): number {
+/** How much the unit discounts next-turn danger (lower = bolder). Exported for tests. */
+export function aggression(ctx: Ctx, u: Unit): number {
   if (u.isLeader) return 1;
   if (u.summonTurns) return 0.3;
-  // The leader is in mortal danger: everyone nearby fights, whatever it costs.
+  // The leader is in mortal danger: everyone nearby fights, whatever it costs (skeletons included).
   if (ctx.leader && hexDistance(u.pos, ctx.leader.pos) <= 7 && leaderDanger(ctx) >= 0.5) return 0.35;
+  // Bound skeletons never learn and cost little: they press the attack.
+  if (u.bound) return 0.45;
   const st = ctx.t.strategy;
   if (st?.stance === 'attack' && st.army.has(u.id)) return 0.65;
   if (hexDistance(u.pos, ctx.home) <= 6) return 0.8;  // fighting for our own fields
@@ -521,15 +532,28 @@ function healingSite(ctx: Ctx, u: Unit): Building | null {
 export function retreatPhase(ctx: Ctx): Action | null {
   const s = ctx.s;
   for (const u of [...ctx.military, ...ctx.builders]) {
-    if (ctx.t.handled.has(u.id) || u.summonTurns) continue;
+    // A timed summon expires anyway: it never falls back.
+    if (ctx.t.handled.has(u.id) || u.summonTurns !== undefined) continue;
     const r = u.hp / maxHp(s, u);
     if (!(r < 0.4 || (u.poisoned && r < 0.6))) continue;
+    // A bound skeleton heals neither by resting nor in a building (DESIGN §8): without Bone
+    // Mending (or Regeneration) there is nothing to fall back for, it fights on.
+    if (u.bound && !mendsWhileStill(s, u)) continue;
     const danger = exposureAt(ctx, u, u.pos) > 0;
     // Builders keep working when nobody threatens them (poison never kills), unless a cure is
     // near. The last builder is the exception: an unseen monster may finish it, and a house
     // without one cannot even mine the iron to replace it.
     const lastBuilder = canBuildWith(u) && ctx.builders.length <= 1 && r < 0.4;
     if (canBuildWith(u) && !danger && !(u.poisoned && r < 0.4) && !lastBuilder) continue;
+    // A skeleton that mends where it stands needs no healing site, only to be out of reach.
+    if (u.bound) {
+      ctx.t.handled.add(u.id);
+      if (!danger || u.mp <= 0) continue;
+      const h = safestHex(ctx, u, ctx.castle?.pos ?? ctx.home);
+      const a = h ? attempt(ctx, { type: 'move', unit: u.id, to: h }) : null;
+      if (a) return a;
+      continue;
+    }
     const here = buildingOn(s, u.pos);
     const cureHere = here && (here.type === 'castle' || here.type === 'shrine');
     if (here && here.owner === ctx.f && isFunctional(here) && (BUILDINGS[here.type].heal ?? 0) > 0 && (!u.poisoned || cureHere)) {
@@ -782,6 +806,15 @@ function moveUnit(ctx: Ctx, u: Unit, strat: Strategy, claims: Map<number, unknow
     return null;
   }
 
+  // 1b. The skeleton chosen for promotion walks to its site (on or next to an own castle or mage
+  //     tower) and waits there for the mana and gold (DESIGN §2, undead.ts).
+  const promo = promotionSiteOf(ctx, u);
+  if (promo && !inArmy) {
+    if (hexEq(u.pos, promo)) return null;
+    const a = moveToward(ctx, u, promo, { risk: 1.2, exact: true });
+    if (a) return a;
+  }
+
   // 2. Fetch better gear from the stockpile at a nearby armory.
   if (claims.get(u.id)?.length && (!inArmy || hexDistance(u.pos, home) <= 8)) {
     const arm = nearestArmory(ctx, u, inArmy ? 6 : 14);
@@ -813,7 +846,8 @@ function moveUnit(ctx: Ctx, u: Unit, strat: Strategy, claims: Map<number, unknow
         if (a) return a;
       }
     }
-    const tg = freeBuilding(ctx, u, (b) => b.type === 'training', 12, 'post');
+    // (a bound skeleton never learns: no drill for it)
+    const tg = u.bound ? null : freeBuilding(ctx, u, (b) => b.type === 'training', 12, 'post');
     if (tg) return hexEq(tg, u.pos) ? null : moveToward(ctx, u, tg, { risk: 2, exact: true });
     const post = workPost(ctx, u, 8);
     if (post) return hexEq(post, u.pos) ? null : moveToward(ctx, u, post, { risk: 2, exact: true, bias: offCastle });
@@ -858,8 +892,9 @@ function moveUnit(ctx: Ctx, u: Unit, strat: Strategy, claims: Map<number, unknow
     }
   }
 
-  // 9. Drill at a training ground (+5 melee or ranged XP a turn) when one is free.
-  if (!u.summonTurns) {
+  // 9. Drill at a training ground (+5 melee or ranged XP a turn) when one is free (summoned units
+  //    never learn).
+  if (!isSummoned(u)) {
     const tg = freeBuilding(ctx, u, (b) => b.type === 'training', 10, 'post');
     if (tg) return hexEq(tg, u.pos) ? null : moveToward(ctx, u, tg, { risk: 1.2, exact: true });
   }
@@ -896,23 +931,29 @@ const SHORT_STOCK = 20;
 /**
  * The free producing building an idle commoner should work within `maxDist` (bare hands add 25%):
  * the nearest, counting one making a resource the house is short of as 3 hexes nearer. Skips
- * buildings a builder means to work (tools get more out of them). Claims the post.
+ * buildings a builder means to work (tools get more out of them). A mindless skeleton adds nothing
+ * to what Intellect drives (DESIGN §5): it skips the library and the house and takes to the
+ * Strength posts (lumber camp, quarry, mines; 2 hexes nearer). Claims the post.
  */
 function workPost(ctx: Ctx, u: Unit, maxDist: number): Hex | null {
   const res = ctx.fs.resources;
+  const mindless = isMindless(ctx, u);
+  const strPost = (b: Building): boolean => Object.entries(baseOutput(b.type, ctx.f))
+    .some(([r, n]) => (n ?? 0) > 0 && YIELD_STAT[r as keyof typeof YIELD_STAT] === 'str');
   const short = (b: Building): boolean => Object.entries(baseOutput(b.type, ctx.f))
     .some(([r, n]) => (n ?? 0) > 0 && r !== 'research' && (res[r as keyof typeof res] ?? 0) < SHORT_STOCK);
   let best: Building | null = null;
   let bv = -Infinity;
   for (const b of ctx.own) {
     if (!COMMONER_POSTS.includes(b.type) || !isFunctional(b) || !producesFor(b.type, ctx.f)) continue;
+    if (mindless && intOnly(b.type, ctx.f)) continue;
     const occ = unitOn(ctx.s, b.pos);
     if (occ && occ.id !== u.id) continue;
     if (claimedByOther(ctx, `post:${b.pos.q},${b.pos.r}`, u.id) || claimedByOther(ctx, `work:${b.id}`, u.id)) continue;
     const d = hexDistance(b.pos, u.pos);
     if (d > maxDist) continue;
     // An empty Arena yields nothing at all: a worker there adds its whole output.
-    const v = -d + (short(b) ? 3 : 0) + (workedOnly(b.type, ctx.f) ? 2 : 0);
+    const v = -d + (short(b) ? 3 : 0) + (workedOnly(b.type, ctx.f) ? 2 : 0) + (mindless && strPost(b) ? 2 : 0);
     if (v > bv) { bv = v; best = b; }
   }
   if (!best) return null;

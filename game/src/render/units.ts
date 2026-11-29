@@ -36,6 +36,14 @@ function hashId(id: number): number {
   return h >>> 0;
 }
 const MONSTER_HEIGHT: Record<MonsterKind, number> = { wolf: 0.72, spider: 0.56, golem: 1.25, elemental: 1.3 };
+/**
+ * A raised skeleton (a bound unit, DESIGN §Raising) until dedicated skeleton_* art ships: its race's
+ * body tinted bone-ash and a little smaller. A revenant (promoted) keeps the race art untouched.
+ */
+const SKELETON_TINT = '#d8d0c0';
+const SKELETON_SCALE = 0.94;
+/** Grave violet of a raised skeleton's spawn (rune circle, burst, dissolve) and the bound pip. */
+const BOUND_SPAWN_COLOR = '#b07bff';
 /** Standing distance from the hex centre when the hex holds a building nobody measured. */
 const ON_BUILDING_OFFSET = 0.42;
 /** Farthest a unit stands from its hex centre (the corner toward the camera is at 1.0). */
@@ -115,8 +123,13 @@ const PADDED_ITEM: ItemId = 'tunic';
  * that armour's own cut ('<race>_<m|f>_<body>', bald: its hair is a separate piece) before the
  * shared model. Gendered human leaders use the equipped armour too, so their appearance and
  * equipment remain visible; old saves without a gender retain the original leader model.
+ * `skeleton` (a bound unit, DESIGN §Raising): 'skeleton_<body>' then 'skeleton_padded' come first,
+ * so dedicated skeleton art drops in through firstAvailable; until then the race's own body is used.
+ * Mirrored by ui/util bodyPortraitKeys.
  */
-export function unitBodyKeys(race: RaceId, body: BodyVariant, bodyItem: ItemId | null | undefined, gender?: Gender): string[] {
+export function unitBodyKeys(
+  race: RaceId, body: BodyVariant, bodyItem: ItemId | null | undefined, gender?: Gender, skeleton = false,
+): string[] {
   const keys: string[] = [];
   if (body === 'leader' && race === 'human' && gender) {
     const equippedBody = (bodyItem && ITEMS[bodyItem]?.body) || 'commoner';
@@ -124,11 +137,12 @@ export function unitBodyKeys(race: RaceId, body: BodyVariant, bodyItem: ItemId |
   }
   const g = gender && body !== 'leader' ? (gender === 'female' ? 'f' : 'm') : null;
   const padded = body === 'commoner' && bodyItem === PADDED_ITEM;
+  if (skeleton && body !== 'leader') keys.push(`skeleton_${body}`, 'skeleton_padded');
   if (g && padded) keys.push(`${race}_${g}_padded`);
   if (g) keys.push(`${race}_${g}_${body}`);
   if (padded) keys.push(`${race}_padded`);
   keys.push(`${race}_${body}`);
-  return keys;
+  return [...new Set(keys)];
 }
 /** First of `keys` the asset library has (null: none, use the procedural body). */
 export function firstAvailable(keys: string[], has: (key: string) => boolean): string | null {
@@ -137,6 +151,11 @@ export function firstAvailable(keys: string[], has: (key: string) => boolean): s
 }
 
 const lookOf = (i: ItemId | null): ItemId | null => (i ? itemLook(i) : i);
+
+/** A raised skeleton (DESIGN §Raising): bound to its house, never levels. */
+function isBound(u: Unit): boolean {
+  return !!u.bound;
+}
 
 function safeBody(u: Unit): BodyVariant {
   try { return bodyVariant(u); } catch {
@@ -154,13 +173,16 @@ function safeMaxHp(state: GameState, u: Unit): number {
 }
 
 interface Attachment { obj: THREE.Object3D; tip: THREE.Object3D; glow: THREE.Sprite | null }
-interface StatusData { hp: number; maxHp: number; level: number; leader: boolean; poisoned: boolean; pending: number; buffs: string[]; summon: number | null }
+/** `bound`: a raised skeleton, which never levels: a skull in the badge instead of the level. `summon`: turns left of a timed summon. */
+interface StatusData { hp: number; maxHp: number; level: number; leader: boolean; poisoned: boolean; pending: number; buffs: string[]; summon: number | null; bound: boolean }
 
 interface UnitView {
   id: UnitId;
   faction: FactionId;
   race: RaceId;
   monster: MonsterKind | null;
+  /** A raised skeleton (Unit.bound): tinted body, violet spawn. */
+  bound: boolean;
   equipment: Unit['equipment'];
   pos: Hex;
   sig: string;
@@ -353,6 +375,31 @@ function drawBuff(g: CanvasRenderingContext2D, kind: string, x: number, y: numbe
   }
   g.restore();
 }
+/** A small skull: the badge of a bound unit, which has no level to show. */
+function drawSkull(g: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = '#efe6d2';
+  g.strokeStyle = 'rgba(0,0,0,0.85)';
+  g.lineWidth = Math.max(2, s * 0.16);
+  // cranium and jaw
+  g.beginPath();
+  g.arc(0, -s * 0.15, s * 0.72, Math.PI * 0.85, Math.PI * 2.15);
+  g.lineTo(s * 0.42, s * 0.62);
+  g.lineTo(-s * 0.42, s * 0.62);
+  g.closePath();
+  g.fill(); g.stroke();
+  // eye sockets and nose, in grave violet
+  g.fillStyle = '#4a2a78';
+  g.beginPath(); g.ellipse(-s * 0.3, -s * 0.1, s * 0.2, s * 0.24, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(s * 0.3, -s * 0.1, s * 0.2, s * 0.24, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(0, s * 0.12); g.lineTo(-s * 0.1, s * 0.32); g.lineTo(s * 0.1, s * 0.32); g.closePath(); g.fill();
+  // teeth
+  g.strokeStyle = 'rgba(40,24,60,0.8)';
+  g.lineWidth = Math.max(1, s * 0.07);
+  for (const tx of [-0.2, 0, 0.2]) { g.beginPath(); g.moveTo(s * tx, s * 0.42); g.lineTo(s * tx, s * 0.62); g.stroke(); }
+  g.restore();
+}
 function drawHourglass(g: CanvasRenderingContext2D, x: number, y: number, s: number, n: number): void {
   g.save();
   g.translate(x, y);
@@ -433,6 +480,8 @@ function drawBar(c: HTMLCanvasElement, s: StatusData, color: string, accent: str
   g.lineWidth = 2;
   g.strokeStyle = 'rgba(0,0,0,0.8)';
   g.beginPath(); g.arc(cx, cy, r + 2.5, 0, Math.PI * 2); g.stroke();
+  // a bound unit never levels: a skull instead of the level
+  if (s.bound) { drawSkull(g, cx, cy + 1, 19); return; }
   g.font = `900 30px ${DISPLAY_FONT}`;
   g.textAlign = 'center';
   g.lineWidth = 5;
@@ -446,7 +495,8 @@ function drawBar(c: HTMLCanvasElement, s: StatusData, color: string, accent: str
 const MARK_W = 96, MARK_H = 124;
 /** Screen height (CSS px) of the strategic marker shown when zoomed far out. */
 const MARKER_PX = 28;
-function drawMarker(c: HTMLCanvasElement, color: string, accent: string, level: number, leader: boolean, hpFrac: number): void {
+/** `level` null: a bound unit (a skull instead of the number). */
+function drawMarker(c: HTMLCanvasElement, color: string, accent: string, level: number | null, leader: boolean, hpFrac: number): void {
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, MARK_W, MARK_H);
   const top = leader ? 26 : 8;
@@ -475,15 +525,18 @@ function drawMarker(c: HTMLCanvasElement, color: string, accent: string, level: 
   g.strokeStyle = accent;
   g.stroke();
   // level
-  g.font = `900 44px ${DISPLAY_FONT}`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineWidth = 6;
-  g.strokeStyle = 'rgba(0,0,0,0.85)';
   const ty = y0 + (y1 - y0) * 0.45;
-  g.strokeText(String(level), MARK_W / 2, ty);
-  g.fillStyle = '#fff8e8';
-  g.fillText(String(level), MARK_W / 2, ty);
+  if (level === null) drawSkull(g, MARK_W / 2, ty, 26);
+  else {
+    g.font = `900 44px ${DISPLAY_FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 6;
+    g.strokeStyle = 'rgba(0,0,0,0.85)';
+    g.strokeText(String(level), MARK_W / 2, ty);
+    g.fillStyle = '#fff8e8';
+    g.fillText(String(level), MARK_W / 2, ty);
+  }
   if (leader) drawCrown(g, MARK_W / 2, 16, 15);
   // hp strip
   const hx = 12, hy = MARK_H - 14, hw = MARK_W - 24, hh = 11;
@@ -565,7 +618,9 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     const e = u.equipment;
     // the body item, not only the body variant: the padded tunic has its own model (unitBodyKeys)
     const l = u.look;
+    // `bound`: promotion (skeleton → revenant) changes nothing else the model reads, yet must rebuild it
     return [u.race, u.monster ?? '', u.faction, u.monster ? '' : safeBody(u), e.body, e.main, e.off, e.trinket, e.mount, u.isLeader ? 1 : 0,
+      isBound(u) ? 'b' : '',
       u.gender ?? '', l ? `${l.hair},${l.hairColor},${l.eyes},${l.beard},${l.face},${l.skin ?? ''},${l.shape ? JSON.stringify(l.shape) : ''}` : ''].join('|');
   }
 
@@ -573,7 +628,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     const buffs = [...new Set(u.buffs.map((b) => b.id))];
     return {
       hp: u.hp, maxHp: state ? safeMaxHp(state, u) : u.base.maxHp, level: u.level, leader: u.isLeader, poisoned: u.poisoned,
-      pending: u.pendingLevelUps, buffs, summon: u.summonTurns ?? null,
+      pending: u.pendingLevelUps, buffs, summon: u.summonTurns ?? null, bound: isBound(u),
     };
   }
 
@@ -612,7 +667,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     bar.scale.set(BAR_WORLD_W, (BAR_WORLD_W * BAR_H) / BAR_W, 1);
     rootG.add(bar);
     const v: UnitView = {
-      id: u.id, faction, race: u.race, monster: u.monster ?? null, equipment: { ...u.equipment }, pos: { ...u.pos }, sig: '',
+      id: u.id, faction, race: u.race, monster: u.monster ?? null, bound: isBound(u), equipment: { ...u.equipment }, pos: { ...u.pos }, sig: '',
       root: rootG, body, unitSpace, rider, model: null, unifiedRoot: null, procedural: true, mixer: null, clips: new Map(), actions: new Map(),
       current: null, currentName: '', style: null,
       material: createPaletteMaterial(unitPalette(u.race, faction, seed)),
@@ -870,6 +925,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     v.faction = u.faction;
     v.race = u.race;
     v.monster = u.monster ?? null;
+    v.bound = isBound(u);
     v.equipment = { ...u.equipment };
     v.sig = signature(u);
     const color = ctx.factionColor(u.faction);
@@ -943,8 +999,11 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     // body
     // House leaders without a customizable look keep their authored identity mesh.
     const unifiedKey = u.race === 'human' && u.look ? availableUnifiedBody(ctx.assets, u.gender) : null;
-    const bodyKeys = unifiedKey ? [unifiedKey] : unitBodyKeys(u.race, body, lookOf(u.equipment.body), u.isLeader && !u.look ? undefined : u.gender);
+    const bodyKeys = unifiedKey ? [unifiedKey] : unitBodyKeys(u.race, body, lookOf(u.equipment.body), u.isLeader && !u.look ? undefined : u.gender, v.bound);
     const key = firstAvailable(bodyKeys, (k) => !!ctx.assets.skinned(k)) ?? bodyKeys[bodyKeys.length - 1];
+    // a skeleton still wearing its race's body (no skeleton_* art yet) is tinted bone-ash
+    const boneTint = v.bound && !key.startsWith('skeleton_') ? new THREE.Color(SKELETON_TINT) : undefined;
+    const bodyScale = v.bound ? SKELETON_SCALE : 1;
     const sk = ctx.assets.skinned(key);
     let hipsH = 0.5;
     let H = 1;
@@ -954,7 +1013,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
       const unified = isUnifiedBody(entry) && !!u.gender && !!u.look;
       if (u.race === 'human' && !unified) attachCharacterRegalia(ctx.assets, model, lookOf(u.equipment.body), u.gender);
       const before = v.glbMats.length;
-      adoptMaterials(v, model, undefined, 'body', u.isLeader);
+      adoptMaterials(v, model, boneTint, 'body', u.isLeader);
       const bodyMats = v.glbMats.slice(before);
       // Looks: the face model, hair and beard on the head bone; then the body's own head is hidden or painted.
       if (unified) {
@@ -968,7 +1027,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
       H = ctx.assets.manifest.units?.[key]?.height ?? measureHeight(model);
       const holder = new THREE.Group();
       holder.add(model);
-      holder.scale.setScalar(1 / H);
+      holder.scale.setScalar(bodyScale / H);
       v.rider.add(holder);
       v.model = holder;
       v.procedural = false;
@@ -989,6 +1048,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
       v.style = null;
     } else {
       const hum = createHumanoid(u.race, body, v.seed, v.material);
+      if (bodyScale !== 1) hum.root.scale.multiplyScalar(bodyScale);
       v.rider.add(hum.root);
       v.model = hum.root;
       v.procedural = true;
@@ -998,7 +1058,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
       v.gripR = hum.gripR;
       v.gripL = hum.gripL;
       v.chest = hum.chestSocket;
-      hipsH = hum.hipsHeight;
+      hipsH = hum.hipsHeight * bodyScale;
     }
     if (v.mount) {
       // Seat the rider: measure the hips in the actual riding pose (rigs differ: some ride clips keep
@@ -1028,7 +1088,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     v.mountTop = mountTop;
     // GLB ride clips lower the rider's hips by standDrop: the head sits that much below a standing rider's.
     const seatY = v.mount ? v.rider.position.y - v.standDrop : 0;
-    v.topY = v.mount ? mountedTopY(v.rider.position.y, v.standDrop, mountTop) : 1.02 * UNIT_HEIGHT + 0.08;
+    v.topY = v.mount ? mountedTopY(v.rider.position.y, v.standDrop, mountTop) : 1.02 * bodyScale * UNIT_HEIGHT + 0.08;
     v.chestY = (seatY + 0.72) * UNIT_HEIGHT;
 
     // equipment — GLB rigs hold the bow in the LEFT palm ('hold.L'), which their attack_ranged
@@ -1180,7 +1240,7 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
 
   function refreshStatus(v: UnitView): void {
     const s = v.status;
-    const key = `${Math.round(v.dispHp)}|${s.maxHp}|${s.level}|${s.leader}|${s.poisoned}|${s.pending}|${s.buffs.join(',')}|${s.summon}`;
+    const key = `${Math.round(v.dispHp)}|${s.maxHp}|${s.level}|${s.leader}|${s.poisoned}|${s.pending}|${s.buffs.join(',')}|${s.summon}|${s.bound}`;
     if (key === v.barKey) return;
     v.barKey = key;
     drawBar(v.barCanvas, { ...s, hp: v.dispHp }, factionHex(v.faction), FACTIONS[v.faction]?.accent ?? '#cccccc');
@@ -1547,8 +1607,10 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
       const color = factionHex(view.faction);
       if (!vis) return;
       const at = anchorOf(view);
-      if (view.monster === 'elemental' || view.faction !== 'neutral') ext?.summonCircle(view.root.position, view.monster ? '#ffb347' : color, 1.2 / sp);
-      fx.burst(at, view.monster === 'elemental' ? '#ffb347' : color, 30);
+      // the rune circle: amber for a summoned creature, grave violet for a raised skeleton, else the house colour
+      const circle = view.monster ? '#ffb347' : view.bound ? BOUND_SPAWN_COLOR : color;
+      if (view.monster === 'elemental' || view.faction !== 'neutral') ext?.summonCircle(view.root.position, circle, 1.2 / sp);
+      fx.burst(at, view.monster === 'elemental' ? '#ffb347' : view.bound ? BOUND_SPAWN_COLOR : color, 30);
       ext?.sparkles(view.root.position.clone().add(new THREE.Vector3(0, 0.1, 0)), color, 20, 0.35, 1.0);
       view.ringMat.uniforms.uAlpha.value = 0;
       await sched.tween(0.85 / sp, (t) => {
@@ -1782,10 +1844,10 @@ export const createUnitLayer: CreateUnitLayer = (ctx: RenderContext, fx: FxLayer
     if (!mk) return;
     const s = v.status;
     const hpB = Math.round(clamp01(v.dispHp / Math.max(1, s.maxHp)) * 10);
-    const key = `${v.faction}|${s.level}|${s.leader}|${hpB}`;
+    const key = `${v.faction}|${s.level}|${s.leader}|${hpB}|${s.bound}`;
     if (key === mk.key) return;
     mk.key = key;
-    drawMarker(mk.canvas, factionHex(v.faction), FACTIONS[v.faction]?.accent ?? '#cccccc', s.level, s.leader, hpB / 10);
+    drawMarker(mk.canvas, factionHex(v.faction), FACTIONS[v.faction]?.accent ?? '#cccccc', s.bound ? null : s.level, s.leader, hpB / 10);
     mk.tex.needsUpdate = true;
   }
 

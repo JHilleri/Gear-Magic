@@ -10,7 +10,7 @@ vi.mock('../src/sim/neutral', () => ({
 import { spawnInitialMonsters } from '../src/sim/neutral';
 import {
   createGame, getTile, unitAt, buildingAt, getUnit, getBuilding, unitsOf, buildingsOf, faction, currentFaction,
-  humanFaction, newId, addLog, isEnemy, cloneState, serialize, deserialize, STARTING_RESOURCES, startingResources, LOG_CAP, migrateUnitBalance,
+  humanFaction, newId, addLog, isEnemy, cloneState, serialize, deserialize, STARTING_RESOURCES, startingResources, LOG_CAP, migrateUnitBalance, RULES_REVISION,
 } from '../src/sim/state';
 import { COMMONER_STATS, LEADER_STATS } from '../src/data/presets';
 import { MONSTERS } from '../src/data/factions';
@@ -314,7 +314,7 @@ describe('tech tree migration', () => {
     const raw = JSON.parse(serialize(s));
     raw.rules = 2;
     const r = deserialize(JSON.stringify(raw));
-    expect(r.rules).toBe(3);
+    expect(r.rules).toBe(RULES_REVISION);
     expect(r.factions.valen.techs).toEqual(['tanning', 'crystallore', 'arcana', 'spell_heal', 'archery', 'ironworking', 'rites']);
     expect(r.factions.thorn.techs).toEqual(['polearms', 'mining', 'shieldcraft', 'platesmithing', 'spell_fireball', 'archery', 'ironworking', 'pyromancy', 'mailsmithing', 'steelworking']);
     expect(itemUnlocked(r, 'valen', 'sword')).toBe(true);
@@ -341,7 +341,7 @@ describe('perk tree migration', () => {
     delete raw.rules;
     const r = deserialize(JSON.stringify(raw));
     const m = r.units[String(u.id)];
-    expect(r.rules).toBe(3);
+    expect(r.rules).toBe(RULES_REVISION);
     expect(m.actives).toEqual([]);
     expect(m.passives).toEqual(['fortify', 'industrious']);
     expect(m.ranks).toEqual({ fortify: 2 });

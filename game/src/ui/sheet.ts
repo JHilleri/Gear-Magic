@@ -2,7 +2,7 @@
 // of experience is made of, as plain data the component lays out and the tests can check. Every
 // figure is read from the sim (statBreakdown, the data tables, the combat constants) so the sheet
 // cannot drift from the rules.
-import type { ItemId } from '../core/types';
+import type { ItemId, ResourceId } from '../core/types';
 import type {
   ActiveSkillDef, AttackDef, BuildingDef, EfficiencyId, FactionId, GameState, ItemDef, PassiveId, SkillOptionDef, StatBreakdown,
   StatContribution, Unit, UnitStats, XpCategory,
@@ -14,9 +14,9 @@ import { ACTIVES, LEVEL_OPTION_BY_ID, LEVEL_OPTIONS, PASSIVES, XP_CATEGORY_NAMES
 import { augmentRank, augmentText, berserkMult, drainShare, marksmanMin, rankedName, venomDamage } from '../data/ranks';
 import { SPELLS } from '../data/spells';
 import { CHARGE_MULT, COMBAT_XP, FLANK_MULT, MAGIC_HIT, reactionsLeft, reactionsPerTurn } from '../sim/combat';
-import { BARE_WORKER_MULT, BUILD_XP, WORK_XP, WORKER_MULT } from '../sim/economy';
+import { BARE_WORKER_MULT, BUILD_XP, MINDLESS_INT, WORK_XP, WORKER_MULT, workerMult, workerResourceMult, YIELD_STAT } from '../sim/economy';
 import { techDamageMult } from '../sim/research';
-import { displayDamage, safe, signed, STAT_LABELS, STAT_NAMES, XP_CATS } from './util';
+import { displayDamage, RESOURCE_NAMES, safe, signed, STAT_LABELS, STAT_NAMES, XP_CATS } from './util';
 
 // ───────────────────────────── stats ─────────────────────────────
 
@@ -28,7 +28,7 @@ export const STAT_HELP: Record<keyof UnitStats, string> = {
   maxHp: 'Hit points. The unit dies at 0.',
   str: 'Melee damage: +1 per strike for every 2 points. Working a building: +3% raw materials (wood, stone, iron, crystal) and honor per point.',
   dex: 'Ranged damage: +1 per strike for every 2 points. Aim: +1% ranged hit chance per point. Dodge: enemy melee and ranged attacks hit 1% less per point.',
-  int: 'Damage of magic attacks (staff, wand: +1 per 2 points) and spell range from a Mage Tower (+1 per 3 points). Working a building: +3% research and gold per point. Spell and Firebolt damage is fixed.',
+  int: 'Damage of magic attacks (staff, wand: +1 per 2 points) and spell range from a Mage Tower (+1 per 3 points). Working a building: +3% research, gold and mana per point; a mindless worker (Intellect below 1) adds nothing to those. Spell and Firebolt damage is fixed.',
   armor: 'After block, takes this percentage off the damage of every strike that hits (at most 70). Spells, Firebolt, poison and starvation ignore it.',
   block: 'Flat damage taken off every strike that hits, before armor. Magic attacks and flanking strikes pass it by; so do spells, Firebolt, poison and starvation.',
   mov: 'Movement points per turn.',
@@ -324,6 +324,41 @@ export function armoryNames(): string {
 }
 
 /** What a worker brings to a building it works (the sheet's work note). */
+/** The resources Intellect drives (economy.YIELD_STAT), which a mindless worker adds nothing to. */
+export const INT_DRIVEN: ResourceId[] = (Object.keys(YIELD_STAT) as ResourceId[]).filter((k) => YIELD_STAT[k] === 'int');
+
+/** A unit below MINDLESS_INT Intellect (a skeleton): as a worker it adds nothing to INT_DRIVEN output. */
+export function isMindless(stats: Pick<UnitStats, 'int'>): boolean {
+  return stats.int < MINDLESS_INT;
+}
+
+/** "gold, research and mana" (lower case, in the given order). */
+export function resourceList(res: readonly ResourceId[]): string {
+  const n = res.map((k) => RESOURCE_NAMES[k].toLowerCase());
+  return n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+
+/**
+ * What `w` really adds to each of `res` (its building's resources), by economy.workerResourceMult:
+ * `base` is its tool multiplier (×1.5 bare-handed…); `live` the resources it boosts, with their total
+ * multipliers from `lo` to `hi`; `dead` the ones it adds nothing to (×1: a mindless worker on output
+ * Intellect drives). `live` empty: working the building changes nothing.
+ */
+export function workYield(w: Unit, res: readonly ResourceId[]): { base: number; live: ResourceId[]; dead: ResourceId[]; lo: number; hi: number } {
+  const base = safe(() => workerMult(w), BARE_WORKER_MULT);
+  const live: ResourceId[] = [];
+  const dead: ResourceId[] = [];
+  let lo = Infinity, hi = 0;
+  for (const k of res) {
+    const m = safe(() => workerResourceMult(w, k), base);
+    if (m <= 1 + 1e-9) { dead.push(k); continue; }
+    live.push(k);
+    lo = Math.min(lo, m);
+    hi = Math.max(hi, m);
+  }
+  return live.length ? { base, live, dead, lo, hi } : { base, live, dead, lo: 1, hi: 1 };
+}
+
 export function workerBonusText(tool: ItemId | null): string {
   const d = tool ? ITEMS[tool] : null;
   const mult = d?.workMult ?? WORKER_MULT;

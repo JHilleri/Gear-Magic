@@ -2,22 +2,26 @@
 //  * House Valen: gold and food, the full economy.
 //  * Thornwild Clans: honor replaces gold (costs and the castle's coin); houses pay nothing; the
 //    Training Ground is an Arena that yields honor; units also cost honor upkeep.
-//  * Ashen Covenant: never eats (no food in any cost or output, no farms); units cost mana upkeep;
-//    the castle's food becomes mana.
+//  * Ashen Covenant: never eats (no food in any cost or output, no farms); raises bound skeletons
+//    with mana (no upkeep), revenants cost mana upkeep; kills pay mana; the castle's food becomes mana.
 import type { BuildingId, EliteId, FactionId, ItemId, PresetId, ResourceCost, ResourceId, Unit } from '../core/types';
 import { BUILDINGS } from '../data/buildings';
 import { FACTIONS } from '../data/factions';
 import { ITEMS } from '../data/items';
 import { PRESETS } from '../data/presets';
 import { ELITE_UPKEEP } from '../data/elites';
+import { isSummoned } from './summons';
 
 /** Every resource, in display order. */
-export const ALL_RESOURCES: readonly ResourceId[] = ['gold', 'honor', 'food', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research', 'dark'];
+export const ALL_RESOURCES: readonly ResourceId[] = ['gold', 'honor', 'food', 'wood', 'stone', 'iron', 'crystal', 'mana', 'research'];
 
 /** Honor an orc unit earns its house for each fight it takes part in, won or lost. */
 export const FIGHT_HONOR = 2;
-/** Per level of the victim, what a kill earns the killer's house (honor for orcs, dark energy for the undead). */
-export const KILL_REWARD: Partial<Record<FactionId, ResourceCost>> = { thorn: { honor: 2 }, ashen: { dark: 3 } };
+/**
+ * Per level of the victim, what a kill earns the killer's house (honor for orcs, mana for the undead),
+ * before the house's kill multiplier (sim/research killRewardMult: Soul Harvest).
+ */
+export const KILL_REWARD: Partial<Record<FactionId, ResourceCost>> = { thorn: { honor: 2 }, ashen: { mana: 3 } };
 /** Share of the kill honor a monster is worth (a wild beast is no rival house). */
 export const MONSTER_HONOR_SHARE = 0.5;
 
@@ -38,7 +42,6 @@ export function resourcesOf(f: FactionId): ResourceId[] {
     if (r === 'gold') return def?.coin !== 'honor';
     if (r === 'honor') return def?.coin === 'honor';
     if (r === 'food') return def?.eats !== false;
-    if (r === 'dark') return !!def?.unitBase;
     return true;
   });
 }
@@ -75,7 +78,7 @@ export function recruitCost(f: FactionId, preset: PresetId): ResourceCost {
  * Per-turn level-1 output of a `type` building owned by `f` (before workers, level and bonuses):
  * the data table, with honor for gold (orc houses yield nothing, the orc Training Ground is an
  * Arena yielding ARENA_HONOR, only while worked) and no food for the undead (their castle yields
- * 2 mana instead).
+ * UNDEAD_CASTLE_MANA mana instead).
  */
 export function baseOutput(type: BuildingId, f: FactionId | null | undefined): ResourceCost {
   const def = BUILDINGS[type];
@@ -97,7 +100,7 @@ export function baseOutput(type: BuildingId, f: FactionId | null | undefined): R
 /** Honor a Thornwild Arena yields at level 1, before its worker's ×2 (it yields nothing unworked). */
 export const ARENA_HONOR = 2;
 /** Mana an Ashen castle yields in place of food. */
-export const UNDEAD_CASTLE_MANA = 2;
+export const UNDEAD_CASTLE_MANA = 3;
 
 /** True when a `type` building owned by `f` yields nothing unless a unit works it (the orc Arena). */
 export function workedOnly(type: BuildingId, f: FactionId | null | undefined): boolean {
@@ -107,7 +110,7 @@ export function workedOnly(type: BuildingId, f: FactionId | null | undefined): b
 /** The building's description in house `f`'s land (the Arena is no drill yard). */
 export function buildingDescription(type: BuildingId, f: FactionId | null | undefined): string {
   if (workedOnly(type, f)) {
-    return `A fighting pit. A unit stationed here drills in its trade and wins ${ARENA_HONOR} honor a turn before its work bonus (×2 bare-handed); an empty Arena yields nothing.`;
+    return `A fighting pit. A unit stationed here drills in its trade and wins ${ARENA_HONOR} honor a turn before its work bonus (×1.5 bare-handed); an empty Arena yields nothing.`;
   }
   return BUILDINGS[type].description;
 }
@@ -138,10 +141,11 @@ export function eliteRanks(u: Pick<Unit, 'elite'>): number {
 
 /**
  * What one unit costs its house each turn: the house's upkeep (food; honor for orcs; mana for the
- * undead), plus mana for every elite rank. Leaders, summons and creatures are free.
+ * undead), plus mana for every elite rank. Leaders, summoned units (bound skeletons, timed summons)
+ * and creatures are free.
  */
 export function unitUpkeep(u: Unit): ResourceCost {
-  if (u.isLeader || u.monster || u.summonTurns) return {};
+  if (u.isLeader || u.monster || isSummoned(u)) return {};
   const out: ResourceCost = { ...(FACTIONS[u.faction]?.upkeep ?? {}) };
   const elite = eliteRanks(u);
   if (elite > 0) out.mana = (out.mana ?? 0) + ELITE_UPKEEP * elite;

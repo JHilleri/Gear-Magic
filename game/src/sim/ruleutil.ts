@@ -41,9 +41,9 @@ export function logFor(state: GameState, factions: (FactionId | null | undefined
   return factions.some((f) => isHumanFaction(state, f)) ? [logEvent(state, text, kind, faction)] : [];
 }
 
-/** XP for real units only: monsters/summons never level. Dead units get nothing. */
+/** XP for real units only: monsters, summons and bound units (skeletons) never level. Dead units get nothing. */
 export function giveXp(state: GameState, unit: Unit | null | undefined, cat: XpCategory, amount: number): GameEvent[] {
-  if (!unit || unit.monster || amount <= 0) return [];
+  if (!unit || unit.monster || unit.bound || amount <= 0) return [];
   if (!state.units[String(unit.id)]) return [];
   return grantXp(state, unit, cat, amount);
 }

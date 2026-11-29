@@ -9,7 +9,8 @@ import { levelUpsToOffer, tooCostlyThisTurn } from '../src/game/interaction';
 import { stuckTrip } from '../src/game/trip';
 import { bodyPortraitKeys, portraitKey, presetPortraitKeys } from '../src/ui/util';
 import manifest from '../public/assets/manifest.json';
-import { at, makeTestState, makeTestUnit } from './helpers';
+import { unitBodyKeys } from '../src/render/units';
+import { addAshen, at, makeTestState, makeTestUnit } from './helpers';
 
 describe('outcome toasts around a fall', () => {
   it('the player\'s fall: one line for the leader, none per unit swept away, none after the fall', () => {
@@ -131,6 +132,9 @@ describe('portraits', () => {
     const leader = makeTestUnit(s, 'valen', at(4, 1), { isLeader: true, items: ['tunic'] });
     expect(portraitKey(leader, 'leader')).toEqual(['human_leader']);
     expect(bodyPortraitKeys('undead', 'commoner', 'tunic')).toEqual(['undead_padded', 'undead_commoner']);
+    expect(bodyPortraitKeys('undead', 'commoner', 'tunic', true)).toEqual(['skeleton_commoner', 'skeleton_padded', 'undead_padded', 'undead_commoner']);
+    const skeleton = makeTestUnit(s, 'valen', at(5, 1), { bound: true, items: ['tunic'] });
+    expect(portraitKey(skeleton, 'commoner')).toEqual(['skeleton_commoner', 'skeleton_padded', 'human_padded', 'human_commoner']);
   });
 
   it('recruit cards show the body the preset armour gives', () => {
@@ -139,6 +143,20 @@ describe('portraits', () => {
     expect(presetPortraitKeys('undead', 'knight')[0]).toBe('undead_heavy');
     expect(presetPortraitKeys('human', 'battlemage')[0]).toBe('human_robe');
     expect(presetPortraitKeys('undead', 'builder')).toEqual(['undead_commoner']);
+    // a raised skeleton tries its own art first, then the house's
+    expect(presetPortraitKeys('undead', 'builder', true)).toEqual(['skeleton_commoner', 'skeleton_padded', 'undead_commoner']);
+    expect(presetPortraitKeys('undead', 'knight', true)).toEqual(['skeleton_heavy', 'skeleton_padded', 'undead_heavy', 'undead_commoner']);
+  });
+
+  it('a raised skeleton looks for skeleton art first, like its model (render unitBodyKeys)', () => {
+    const s = makeTestState();
+    addAshen(s);
+    const sk = makeTestUnit(s, 'ashen', at(1, 1), { bound: true, items: ['tunic'] });
+    expect(portraitKey(sk, 'commoner')).toEqual(['skeleton_commoner', 'skeleton_padded', 'undead_padded', 'undead_commoner']);
+    expect(portraitKey(sk, 'commoner')).toEqual(unitBodyKeys('undead', 'commoner', 'tunic', undefined, true));
+    const revenant = makeTestUnit(s, 'ashen', at(2, 1), { items: ['tunic'] });
+    expect(portraitKey(revenant, 'commoner')).toEqual(['undead_padded', 'undead_commoner']);
+    expect(presetPortraitKeys('undead', 'builder', true)).toEqual(['skeleton_commoner', 'skeleton_padded', 'undead_commoner']);
   });
 
   it('the manifest lists every padded and commoner portrait that ships', () => {

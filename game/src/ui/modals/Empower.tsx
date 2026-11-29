@@ -1,4 +1,4 @@
-// Empower (Ashen Covenant, DESIGN §2): spend dark energy on the selected unit's elite augments.
+// Empower (Ashen Covenant, DESIGN §2): spend mana on the selected unit's elite augments.
 import type { EliteId } from '../../core/types';
 import { ELITE_UPKEEP, ELITES } from '../../data/elites';
 import { rankedName } from '../../data/ranks';
@@ -30,8 +30,8 @@ export function EmpowerModal() {
   const stats = safe(() => effectiveStats(s, u), u.base);
   const buy = (e: EliteId) => void act(store, { type: 'empower', unit: u.id, elite: e });
   return (
-    <Modal size="md" title={`Empower ${u.name}`} icon={<ResIcon r="dark" size={40} />} onClose={() => store.closeModal()}
-      sub={<span>Dark energy <b>{fmt(Math.floor(fs.resources.dark ?? 0))}</b> · earned only by killing · each rank adds {ELITE_UPKEEP} mana upkeep a turn{site ? <> · <span class="t-bad">{site}</span></> : ''}</span>}>
+    <Modal size="md" title={`Empower ${u.name}`} icon={<ResIcon r="mana" size={40} />} onClose={() => store.closeModal()}
+      sub={<span>Mana <b>{fmt(Math.floor(fs.resources.mana ?? 0))}</b> · each rank adds {ELITE_UPKEEP} mana upkeep a turn{site ? <> · <span class="t-bad">{site}</span></> : ''}</span>}>
       <div class="elite-grid">
         {ELITE_ORDER.map((e) => {
           const def = ELITES[e];
@@ -47,9 +47,9 @@ export function EmpowerModal() {
                 <span class="t-dim">{def.description}</span>
                 <span class="elite-now">{rank > 0 ? `Rank ${rank}: +${def.per * rank}` : 'Not yet raised'} · now {fmt(stats[def.stat])}</span>
               </div>
-              <Btn small primary disabled={!!err} reason={err} title={`Raise to rank ${rank + 1} for ${cost} dark energy`}
+              <Btn small primary disabled={!!err} reason={err} title={`Raise to rank ${rank + 1} for ${cost} mana`}
                 onClick={() => buy(e)}>
-                <ResIcon r="dark" size={16} /> {cost}
+                <ResIcon r="mana" size={16} /> {cost}
               </Btn>
             </div>
           );

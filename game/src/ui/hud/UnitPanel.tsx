@@ -19,7 +19,7 @@ import { useUi } from '../ctx';
 import { Emblem, Icon, KindIcon, Portrait, Sym } from '../icons';
 import { tip } from '../tooltip';
 import {
-  buildingAtHex, cls, displayDamage, fmt, isComplete, isMyTurn, pct, portraitKey, safe, selectedUnitId, STAT_LABELS, STAT_NAMES,
+  BOUND_HELP, BOUND_PILL, buildingAtHex, cls, displayDamage, fmt, isComplete, isMyTurn, pct, portraitKey, safe, selectedUnitId, STAT_LABELS, STAT_NAMES,
   unitById, unitRole, viewerOf, XP_CATS, XP_NAMES, xpSegments,
 } from '../util';
 import '../commandbar.css';
@@ -80,7 +80,7 @@ const STAT_HELP: Record<keyof UnitStats, string> = {
   maxHp: 'Hit points. The unit dies at 0.',
   str: 'Melee damage: +1 per strike for every 2 points. Working a building: +3% raw materials (wood, stone, iron, crystal) and honor per point.',
   dex: 'Ranged damage: +1 per strike for every 2 points. Aim: +1% ranged hit chance per point. Dodge: enemy melee and ranged attacks hit 1% less per point.',
-  int: 'Damage of magic attacks (staff, wand: +1 per 2 points) and spell range from a Mage Tower (+1 per 3 points). Working a building: +3% research and gold per point. Spell and Firebolt damage is fixed.',
+  int: 'Damage of magic attacks (staff, wand: +1 per 2 points) and spell range from a Mage Tower (+1 per 3 points). Working a building: +3% research, gold and mana per point; a mindless worker (Intellect below 1) adds nothing to those. Spell and Firebolt damage is fixed.',
   armor: 'After block, takes this percentage off the damage of every strike that hits (at most 70). Spells, Firebolt, poison and starvation ignore it.',
   block: 'Flat damage taken off every strike that hits, before armor. Magic attacks and flanking strikes pass it by; so do spells, Firebolt, poison and starvation.',
   mov: 'Movement points per turn.',
@@ -147,7 +147,9 @@ export function UnitPanel() {
             {...tip(<span>Details: stats, equipment, augments and experience <Kbd k="C" /></span>)}>
             <Portrait k={portraitKey(u, body)} unit={u} body={body} name={name} color={fd.color} class="up-portrait" />
           </div>
-          <span class="level-badge" {...tip(`Level ${u.level}`)}>{u.level}</span>
+          {u.bound
+            ? <span class="level-badge bound-badge" {...tip(BOUND_HELP)}><Sym name="skull" /></span>
+            : <span class="level-badge" {...tip(`Level ${u.level}`)}>{u.level}</span>}
           {own && u.pendingLevelUps > 0 && (
             <button type="button" class="lu-badge" onClick={() => store.openModal('levelup', { unit: u.id })}
               {...tip(`Level-up reward waiting${u.pendingLevelUps > 1 ? ` (${u.pendingLevelUps})` : ''} — click to choose`)}>
@@ -185,9 +187,14 @@ export function UnitPanel() {
       <div class="up-bars">
         <Bar kind="hp" value={u.hp} max={stats.maxHp} label={`${fmt(u.hp)} / ${fmt(stats.maxHp)}`}
           tipContent={`Hit points${stats.maxHp !== u.base.maxHp ? ` (base ${u.base.maxHp})` : ''}`} />
-        <Bar kind="xp" value={u.xp} max={toNext} label={`${fmt(u.xp)} / ${toNext}`} tipContent={xpTip}>
-          {segs.map((g) => <div key={g.cat} class={`bar-seg xp-${g.cat}`} style={{ width: `${g.frac * 100}%` }} />)}
-        </Bar>
+        {u.bound
+          // A bound skeleton never learns (DESIGN §2): its slot in place of the XP bar.
+          ? <div class="bound-strip" {...tip(BOUND_HELP)}><Sym name="skull" />{BOUND_PILL}</div>
+          : (
+            <Bar kind="xp" value={u.xp} max={toNext} label={`${fmt(u.xp)} / ${toNext}`} tipContent={xpTip}>
+              {segs.map((g) => <div key={g.cat} class={`bar-seg xp-${g.cat}`} style={{ width: `${g.frac * 100}%` }} />)}
+            </Bar>
+          )}
       </div>
 
       <div class="up-stats">

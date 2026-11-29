@@ -7,6 +7,7 @@ export const SPELLS: Record<SpellId, SpellDef> = {
   haste:    { id: 'haste', name: 'Haste', mana: 15, range: 8, cooldown: 2, radius: 0, target: 'ally', description: 'One allied unit gains +3 movement this turn (not a unit that has already attacked).', icon: 'spells/haste.png' },
   farsight: { id: 'farsight', name: 'Farsight', mana: 10, range: 10, cooldown: 1, radius: 4, target: 'any', description: 'Reveal everything within 4 hexes of the target for 3 turns.', icon: 'spells/farsight.png' },
   summon:   { id: 'summon', name: 'Summon Elemental', mana: 50, range: 4, cooldown: 5, radius: 0, target: 'empty', description: 'Summon a Stone Elemental (54 HP, melee 12×2) on an empty hex. It crumbles after 8 turns.', icon: 'spells/summon.png' },
+  mendbound: { id: 'mendbound', name: 'Mend the Bound', mana: 15, range: 6, cooldown: 2, radius: 1, target: 'any', description: 'Your summoned units (skeletons, elementals) within 1 hex of the target heal 25 HP.', icon: 'spells/mendbound.png' },
   storm:    { id: 'storm', name: 'Storm of Ruin', mana: 45, range: 7, cooldown: 4, radius: 2, target: 'any', description: 'Four lightning bolts strike random enemies within 2 hexes for 18 damage each, ignoring block and armor.', icon: 'spells/storm.png' },
 };
 

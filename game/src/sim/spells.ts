@@ -5,13 +5,14 @@ import { rand } from '../core/rng';
 import { SPELLS } from '../data/spells';
 import { TECH_LIST } from '../data/research';
 import { TERRAIN } from '../data/terrain';
-import { FACTIONS } from '../data/factions';
+import { FACTIONS, MONSTERS } from '../data/factions';
 import { isEnemy } from './state';
 import { createUnit, effectiveStats } from './units';
 import { hasTech } from './research';
 import { computeVisibility, isExplored, isVisible } from './visibility';
 import { applyDamage, withDeferredVictory } from './combat';
 import { buildingOn, giveXp, isFunctional, logFor, unitOn } from './ruleutil';
+import { isSummoned, summonRoomError } from './summons';
 
 export const HEAL_HP = 20;
 const BLESS_BUFF = { damageMult: 1.2, armor: 10, turns: 2 };
@@ -20,6 +21,10 @@ const FIREBALL_SPLASH = 10;
 const HASTE_MP = 3;
 const FARSIGHT_TURNS = 3;
 const SUMMON_TURNS = 8;
+/** Summon slots the Stone Elemental takes (data/factions MONSTERS.elemental.slots). */
+export const ELEMENTAL_SLOTS = MONSTERS.elemental.slots ?? 1;
+/** HP Mend the Bound heals each own summoned unit in its area. */
+export const MEND_BOUND_HP = 25;
 export const STORM_BOLTS = 4;
 export const STORM_DAMAGE = 18;
 const CAST_XP = 6;
@@ -104,6 +109,14 @@ export function previewSpell(state: GameState, faction: FactionId, spell: SpellI
       return { tone: 'neutral', entries, notes };
     case 'summon':
       notes.push(`A Stone Elemental appears here for ${SUMMON_TURNS} turns`);
+      notes.push(`Takes ${ELEMENTAL_SLOTS} summon slots`);
+      return { tone: 'help', entries, notes };
+    case 'mendbound':
+      for (const u of inArea) {
+        if (u.faction !== faction || !isSummoned(u)) continue;
+        entries.push(entry(u, Math.max(0, Math.min(MEND_BOUND_HP, effectiveStats(state, u).maxHp - u.hp)), 0));
+      }
+      notes.push('Heals only your summoned units (skeletons, elementals)');
       return { tone: 'help', entries, notes };
   }
   return { tone: 'neutral', entries, notes };
@@ -188,6 +201,12 @@ export function canCast(state: GameState, faction: FactionId, spell: SpellId, to
       if (!allies.some((u) => u.poisoned || u.hp < effectiveStats(state, u).maxHp)) return 'No wounded allies in the area';
       return null;
     }
+    case 'mendbound': {
+      const bound = unitsWithin(state, target, def.radius).filter((u) => u.faction === faction && isSummoned(u));
+      if (!bound.length) return 'No summoned units in the area';
+      if (!bound.some((u) => u.hp < effectiveStats(state, u).maxHp)) return 'No wounded summoned units in the area';
+      return null;
+    }
     case 'bless':
       return unitsWithin(state, target, def.radius).some((u) => u.faction === faction) ? null : 'No allies in the area';
     case 'fireball':
@@ -212,7 +231,8 @@ export function canCast(state: GameState, faction: FactionId, spell: SpellId, to
       // Same rule as a recruit's spawn hex (DESIGN §4.9): never on another faction's building.
       const bt = buildingOn(state, target);
       if (bt && bt.owner !== faction) return "The elemental cannot appear on another faction's building";
-      return null;
+      // The house summon limit (DESIGN §2, §7): the elemental takes ELEMENTAL_SLOTS.
+      return summonRoomError(state, faction, ELEMENTAL_SLOTS);
     }
   }
   return 'Unknown spell';
@@ -247,6 +267,16 @@ export function castSpell(state: GameState, faction: FactionId, spell: SpellId, 
         u.hp += amount;
         u.poisoned = false;
         delete u.poisonDamage;
+        affected.push(u.id);
+        if (amount > 0) effects.push({ type: 'unitHealed', unit: u.id, amount });
+      }
+      break;
+    }
+    case 'mendbound': {
+      for (const u of unitsWithin(state, target, def.radius)) {
+        if (u.faction !== faction || !isSummoned(u)) continue;
+        const amount = Math.max(0, Math.min(MEND_BOUND_HP, effectiveStats(state, u).maxHp - u.hp));
+        u.hp += amount;
         affected.push(u.id);
         if (amount > 0) effects.push({ type: 'unitHealed', unit: u.id, amount });
       }

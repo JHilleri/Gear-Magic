@@ -5,7 +5,7 @@ import { BUILDINGS } from '../data/buildings';
 import { ITEMS } from '../data/items';
 import { FACTIONS } from '../data/factions';
 import { effectiveStats } from './units';
-import { progressResearch } from './research';
+import { progressResearch, summonHealOf } from './research';
 import { computeVisibility } from './visibility';
 import { aiChooseLevelOption, applyLevelOption, mainXpCategory, queueLevelOffer } from './progression';
 import { applyProduction, captureBuildings, progressConstruction } from './economy';
@@ -14,6 +14,7 @@ import { augmentRank, auraHeal, inspireXp, regenHeal, venomDamage } from '../dat
 import { runNeutralTurn } from './neutral';
 import { checkStandingOrders } from './orders';
 import { buildingOn, giveXp, isFunctional, isHumanFaction, logEvent } from './ruleutil';
+import { isSummoned, summonLimit, summonSlotsUsed, UNBINDING_DAMAGE } from './summons';
 
 /** HP a unit heals at its turn start when it neither moved nor fought last turn. */
 export const REST_HEAL = 3;
@@ -28,9 +29,10 @@ function sortedUnitsOf(state: GameState, f: FactionId): Unit[] {
 
 /**
  * Upkeep shared by factions and the neutral wilds at the start of a unit's turn:
- * summon expiry, poison, healing, buff & cooldown timers, movement reset.
+ * summon expiry, poison, healing, buff & cooldown timers, movement reset. `fraying`: the unit's
+ * binding fails this turn (fraying), so it gets no healing at all.
  */
-export function unitTurnUpkeep(state: GameState, u: Unit): GameEvent[] {
+export function unitTurnUpkeep(state: GameState, u: Unit, fraying = false): GameEvent[] {
   const events: GameEvent[] = [];
   const key = String(u.id);
   if (!state.units[key]) return events;
@@ -46,17 +48,20 @@ export function unitTurnUpkeep(state: GameState, u: Unit): GameEvent[] {
     }
   }
 
-  // Healing sources (own functional building on the hex, rest, regeneration, amulet).
+  // Healing sources (own functional building on the hex, rest, regeneration, amulet). A house's
+  // summoned units (skeletons, elementals) neither rest nor heal in buildings (DESIGN §8): they mend
+  // only through magic, regeneration, items and Bone Mending (the tech's summonHeal).
   const b = buildingOn(state, u.pos);
   const home = isFunctional(b) && b.owner === u.faction ? b : undefined;
+  const summoned = isSummoned(u) && u.faction !== 'neutral';
   let heal = 0;
   let cures = false;
-  if (u.restedLastTurn) heal += REST_HEAL;
+  if (u.restedLastTurn && !summoned) heal += REST_HEAL;
   if (home) {
-    const hd = BUILDINGS[home.type].heal ?? 0;
-    heal += hd;
+    if (!summoned) heal += BUILDINGS[home.type].heal ?? 0;
     if (home.type === 'castle' || home.type === 'shrine') cures = true;
   }
+  if (summoned) heal += summonHealOf(state, u.faction);
   const regen = augmentRank(u, 'regeneration');
   if (regen > 0) heal += regenHeal(regen);
   for (const slot of ['main', 'off', 'body', 'trinket', 'mount'] as const) {
@@ -74,6 +79,7 @@ export function unitTurnUpkeep(state: GameState, u: Unit): GameEvent[] {
   u.buffs = u.buffs.filter((bf) => bf.turns > 0);
   const st = effectiveStats(state, u);
   if (u.hp > st.maxHp) u.hp = st.maxHp;
+  if (fraying) heal = 0;
   if (heal > 0 && u.hp < st.maxHp) {
     const amount = Math.min(heal, st.maxHp - u.hp);
     u.hp += amount;
@@ -88,6 +94,43 @@ export function unitTurnUpkeep(state: GameState, u: Unit): GameEvent[] {
   u.moved = false;
   delete u.justSpawned;
   delete u.moveEnded;
+  return events;
+}
+
+/**
+ * The bound units of `faction` whose binding frays this turn: while slots used exceed the summon limit,
+ * its most recently raised ones (highest id), one per slot in excess. Timed summons are spared: they expire.
+ */
+export function frayingUnits(state: GameState, faction: FactionId): Unit[] {
+  const excess = summonSlotsUsed(state, faction) - summonLimit(state, faction);
+  if (excess <= 0) return [];
+  return sortedUnitsOf(state, faction).filter((u) => u.bound).reverse().slice(0, excess);
+}
+
+/**
+ * A house over its summon limit (DESIGN §2: a Soulbinder died, a tech was lost): its fraying units
+ * (frayingUnits) each lose UNBINDING_DAMAGE HP; at 0 they crumble (no kill credit). startTurn gives
+ * them no healing that turn (no Bone Mending, regeneration, item or aura), so the damage always lands.
+ */
+export function unbindExcess(state: GameState, faction: FactionId): GameEvent[] {
+  const events: GameEvent[] = [];
+  const bound = frayingUnits(state, faction);
+  if (!bound.length) return events;
+  const human = isHumanFaction(state, faction);
+  const fs = state.factions[faction];
+  for (const u of bound) {
+    if (u.hp > UNBINDING_DAMAGE) {
+      u.hp -= UNBINDING_DAMAGE;
+      events.push({ type: 'unitDamaged', unit: u.id, amount: UNBINDING_DAMAGE, source: 'starvation' });
+      if (human) events.push(logEvent(state, `${u.name}'s binding frays: the summon limit is exceeded.`, 'warning', faction));
+    } else {
+      delete state.units[String(u.id)];
+      u.hp = 0;
+      if (fs) fs.stats.lost++;
+      events.push({ type: 'unitDied', unit: u.id, killer: null, pos: { ...u.pos }, faction });
+      if (human) events.push(logEvent(state, `${u.name} crumbles to dust: the summon limit is exceeded.`, 'warning', faction));
+    }
+  }
   return events;
 }
 
@@ -110,15 +153,22 @@ export function startTurn(state: GameState, faction: FactionId): GameEvent[] {
   const pts = fs.income.research;
   if (pts > 0) events.push(...progressResearch(state, faction, pts));
 
-  // Units: summons, poison, healing, timers, movement.
-  for (const u of sortedUnitsOf(state, faction)) events.push(...unitTurnUpkeep(state, u));
+  // Units: summons, poison, healing, timers, movement. A unit whose binding frays this turn (over the
+  // summon limit) heals nothing, or Bone Mending would cancel the unbinding exactly.
+  const fraying = new Set(frayingUnits(state, faction).map((u) => u.id));
+  for (const u of sortedUnitsOf(state, faction)) events.push(...unitTurnUpkeep(state, u, fraying.has(u.id)));
+  // A house over its summon limit (its Soulbinder fell) loses its newest bound units' hold. (A timed
+  // summon that expired in upkeep can lower the excess: the count is taken again.)
+  const unbound = new Set(frayingUnits(state, faction).map((u) => u.id));
+  events.push(...unbindExcess(state, faction));
 
-  // Inspiring units teach their neighbours a little every turn, in the neighbour's own trade.
+  // Inspiring units teach their neighbours a little every turn, in the neighbour's own trade (bound
+  // units learn nothing).
   for (const u of sortedUnitsOf(state, faction)) {
     const rank = augmentRank(u, 'inspiring');
     if (rank <= 0) continue;
     for (const o of sortedUnitsOf(state, faction)) {
-      if (o.id !== u.id && hexDistance(o.pos, u.pos) === 1) events.push(...giveXp(state, o, mainXpCategory(o), inspireXp(rank)));
+      if (o.id !== u.id && !o.bound && hexDistance(o.pos, u.pos) === 1) events.push(...giveXp(state, o, mainXpCategory(o), inspireXp(rank)));
     }
   }
 
@@ -136,6 +186,7 @@ export function startTurn(state: GameState, faction: FactionId): GameEvent[] {
         delete o.poisonDamage;
         heal += 3 * (white - 1);
       }
+      if (unbound.has(o.id)) heal = 0; // its binding frays: no aura mends it this turn
       const amount = Math.min(heal, effectiveStats(state, o).maxHp - o.hp);
       if (amount > 0) {
         o.hp += amount;

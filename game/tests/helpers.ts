@@ -8,7 +8,7 @@ import { FACTIONS } from '../src/data/factions';
 import { zeroXp } from '../src/data/skills';
 
 export function res(partial: Partial<Resources> = {}): Resources {
-  return { gold: 0, food: 0, wood: 0, stone: 0, iron: 0, crystal: 0, mana: 0, research: 0, honor: 0, dark: 0, ...partial };
+  return { gold: 0, food: 0, wood: 0, stone: 0, iron: 0, crystal: 0, mana: 0, research: 0, honor: 0, ...partial };
 }
 
 function factionState(id: FactionId, n: number, isHuman: boolean): FactionState {
@@ -26,12 +26,19 @@ export function makeTestState(width = 12, height = 10, terrain: TerrainId = 'gra
   const tiles = Array.from({ length: n }, (_, i) => ({ terrain, deposit: null, elevation: 0.5, building: null, variant: i % 7 }));
   return {
     version: 1,
-    rules: 3,
+    rules: 4,
     settings: { mapSize: 'small', seed: 1, playerFaction: 'valen', aiCount: 1, difficulty: 'normal' },
     width, height, tiles, units: {}, buildings: {},
     factions: { valen: factionState('valen', n, true), thorn: factionState('thorn', n, false), neutral: factionState('neutral', n, false) },
     turnOrder: ['valen', 'thorn'], currentTurn: 0, round: 1, nextId: 1, rngState: 12345, log: [], winner: null, gameOver: false,
   };
+}
+
+/** Add the Ashen Covenant (an AI house, a clone of thorn's state) to a test state, after valen and thorn. */
+export function addAshen(state: GameState, resources: Partial<Resources> = { gold: 100, mana: 50, wood: 50, stone: 50, iron: 30, crystal: 20 }): GameState {
+  state.factions.ashen = { ...structuredClone(state.factions.thorn), id: 'ashen', resources: res(resources) };
+  if (!state.turnOrder.includes('ashen')) state.turnOrder.push('ashen');
+  return state;
 }
 
 /** Axial hex from offset (col,row) — convenient for laying out tests. */

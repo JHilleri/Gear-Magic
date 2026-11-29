@@ -121,7 +121,7 @@ function strikeTiming(l: UnitLook | undefined, kind: 'melee' | 'ranged' | 'magic
  */
 const FRAMED_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
   'unitMoved', 'combat', 'unitDied', 'unitSpawned', 'spellCast', 'skillUsed', 'buildingStarted',
-  'buildingCompleted', 'buildingCaptured', 'buildingDestroyed', 'ruinsExplored',
+  'buildingCompleted', 'buildingCaptured', 'buildingDestroyed', 'ruinsExplored', 'unitPromoted',
 ]);
 
 const AI_ACTION_CAP = 500;
@@ -1958,7 +1958,7 @@ class Controller implements GameController {
     events.forEach((ev, i) => {
       switch (ev.type) {
         case 'combat': grab(ev.attacker, i); grab(ev.defender, i); break;
-        case 'unitDamaged': case 'unitHealed': case 'unitLeveled': case 'unitEmpowered': case 'unitDied': grab(ev.unit, i); break;
+        case 'unitDamaged': case 'unitHealed': case 'unitLeveled': case 'unitEmpowered': case 'unitPromoted': case 'unitDied': grab(ev.unit, i); break;
         case 'log': {
           const entry = ev.entry;
           hiddenLog.add(entry);
@@ -1990,7 +1990,7 @@ class Controller implements GameController {
         }
         case 'unitDamaged': { const v = u(ev.unit); if (v) { v.hp = Math.max(0, v.hp - ev.amount); changed = true; } break; }
         case 'unitHealed': { const v = u(ev.unit); if (v) { v.hp += ev.amount; v.poisoned = false; changed = true; } break; }
-        case 'unitDied': case 'unitLeveled': case 'unitEmpowered': hd.units.delete(ev.unit); break;
+        case 'unitDied': case 'unitLeveled': case 'unitEmpowered': case 'unitPromoted': hd.units.delete(ev.unit); break;
         default: break;
       }
     }
@@ -2047,7 +2047,7 @@ class Controller implements GameController {
       case 'unitMoved': return ev.path.length ? ev.path[ev.path.length - 1] : getUnit(s, ev.unit)?.pos ?? null;
       case 'combat': return this.unitPos(ev.defender) ?? this.unitPos(ev.attacker);
       case 'unitDied': return ev.pos;
-      case 'unitDamaged': case 'unitHealed': case 'unitEquipped': case 'unitLeveled': return getUnit(s, ev.unit)?.pos ?? null;
+      case 'unitDamaged': case 'unitHealed': case 'unitEquipped': case 'unitLeveled': case 'unitPromoted': return getUnit(s, ev.unit)?.pos ?? null;
       case 'unitSpawned': return ev.pos;
       case 'skillUsed': return ev.target ?? getUnit(s, ev.unit)?.pos ?? null;
       case 'buildingStarted': case 'buildingProgress': case 'buildingCompleted': case 'buildingCaptured':
@@ -2237,6 +2237,7 @@ class Controller implements GameController {
             case 'haste': at(t + 0.12, 'haste', ev.target); t += 1.02; break;
             case 'farsight': at(t + 0.1, 'farsight', ev.target); t += 1.6; break;
             case 'summon': at(t + 0.1, 'summon', ev.target); t += 1.15; break;
+            case 'mendbound': at(t + 0.15, 'heal', ev.target, 1, 0.85); t += 1.3; break;
           }
           break;
         }
@@ -2277,6 +2278,8 @@ class Controller implements GameController {
         case 'unitSpawned':
           if (ev.reason === 'recruit') { at(t, 'coin', ev.pos); at(t + 0.1, 'spawn', ev.pos); }
           else if (ev.reason === 'summon') at(t, 'spawn', ev.pos);
+          // A skeleton rises (DESIGN §2): paid in mana, so no coin.
+          else if (ev.reason === 'raise') { at(t, 'summon', ev.pos, 0.55, 1.2); at(t + 0.1, 'spawn', ev.pos); }
           t += SPAWN_TIME;
           break;
         case 'unitDamaged': {
@@ -2302,6 +2305,15 @@ class Controller implements GameController {
           const id = ev.unit;
           hold(t, (hd) => { if (this.releasable(id, i)) hd.units.delete(id); });
           t += 0.25;
+          break;
+        }
+        case 'unitPromoted': {
+          // A skeleton raised a Revenant (DESIGN §2): the renderer rebuilds its model with a flash.
+          at(t, 'summon', posOf(ev.unit), 0.6, 0.8);
+          at(t + 0.2, 'levelUp', posOf(ev.unit));
+          const id = ev.unit;
+          hold(t + 0.2, (hd) => { if (this.releasable(id, i)) hd.units.delete(id); });
+          t += 0.6;
           break;
         }
         case 'ruinsExplored': at(t, 'coin', ev.pos); at(t + 0.15, 'research', ev.pos, 0.7); t += 0.45; break;
@@ -2354,6 +2366,12 @@ class Controller implements GameController {
           if (u?.faction === this.human) later(i, `${u.name} reached level ${ev.level}!`, 'good');
           break;
         }
+        case 'unitPromoted': {
+          const u = getUnit(s, ev.unit);
+          if (u) this.unitInfo.set(u.id, lookOf(u));
+          if (u?.faction === this.human) later(i, `${u.name} is raised a Revenant!`, 'good');
+          break;
+        }
         case 'ruinsExplored': {
           const u = getUnit(s, ev.unit);
           if (u?.faction === this.human) later(i, `Ruins explored: ${ev.reward}`, 'good');
@@ -2371,7 +2389,7 @@ class Controller implements GameController {
           if (ev.faction === this.human) later(i, `Crafted ${ITEMS[ev.item]?.name ?? ev.item}`, 'good');
           break;
         case 'unitSpawned':
-          if (ev.reason === 'recruit' || ev.reason === 'summon') {
+          if (ev.reason === 'recruit' || ev.reason === 'summon' || ev.reason === 'raise') {
             const u = getUnit(s, ev.unit);
             if (u) this.unitInfo.set(u.id, lookOf(u));
           }
@@ -2506,7 +2524,7 @@ class Controller implements GameController {
         patch.levelUpUnit = unit;
         break;
       }
-      case 'equip': case 'build': case 'empower': {
+      case 'equip': case 'build': case 'empower': case 'promote': {
         if (!s) return;
         const unit = opts?.unit ?? this.selectedOwnUnit()?.id;
         if (unit === undefined) { this.warn('Select a unit first.', MODAL_HINT); return; }

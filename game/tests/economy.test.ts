@@ -388,7 +388,8 @@ describe('production', () => {
     makeTestUnit(s2, 'ashen', at(2, 2));
     makeTestUnit(s2, 'ashen', at(3, 2));
     makeTestUnit(s2, 'ashen', at(4, 2), { monster: 'elemental', summonTurns: 5 });
-    // Two risen dead at 0.5 mana each; the summoned elemental is free; nobody eats.
+    makeTestUnit(s2, 'ashen', at(5, 2), { bound: true });
+    // Two revenants at 0.5 mana each; the summoned elemental and the bound skeleton are free; nobody eats.
     expect(factionIncome(s2, 'ashen').mana).toBe(-1);
     expect(factionIncome(s2, 'ashen').food).toBe(0);
   });

@@ -1,15 +1,16 @@
 // The seven kinds of experience (DESIGN §4.7): where each XP source lands, bare-handed workers
 // (DESIGN §5), and loading saves made before 'fight' and 'civil' were split.
 import { describe, expect, it } from 'vitest';
-import { COMMONER_STATS } from '../src/data/presets';
+import { COMMONER_STATS, SKELETON_STATS } from '../src/data/presets';
 import type { GameEvent, Hex, Unit, XpCategory } from '../src/core/types';
 import { tileIndex } from '../src/core/hex';
 import { applyAction } from '../src/sim/actions';
 import { killUnit, resolveCombat } from '../src/sim/combat';
 import {
   BARE_WORKER_MULT, BUILD_XP, WORKER_MULT, WORK_XP, buildingOutput, buildingXpPerTurn, craft, progressConstruction, recruit, startBuilding,
-  workerOf, workerResourceMult,
+  workerOf, workerResourceMult, MINDLESS_INT, YIELD_STAT,
 } from '../src/sim/economy';
+import { createUnit, statsOf } from '../src/sim/units';
 import { migrateUnitXp, deserialize, serialize } from '../src/sim/state';
 import { computeVisibility } from '../src/sim/visibility';
 import { mainXpCategory } from '../src/sim/progression';
@@ -259,7 +260,7 @@ describe('worker output', () => {
     expect(buildingOutput(s, farm).food).toBeCloseTo(3 * 1.5 * 1.1, 6);
   });
 
-  it('a worker\'s Strength raises raw materials and honor, its Intellect research and gold (3% a point)', () => {
+  it('a worker\'s Strength raises raw materials and honor, its Intellect research, gold and mana (3% a point)', () => {
     const s = makeTestState(14, 12);
     const quarry = makeTestBuilding(s, 'quarry', 'valen', at(3, 3));
     s.tiles[3 * s.width + 3].terrain = 'hills';
@@ -267,13 +268,40 @@ describe('worker output', () => {
     const strong = makeTestUnit(s, 'valen', quarry.pos, { base: { ...COMMONER_STATS, str: 10, int: 0 } });
     const wise = makeTestUnit(s, 'valen', lib.pos, { base: { ...COMMONER_STATS, str: 0, int: 10 } });
     expect(workerResourceMult(strong, 'stone')).toBeCloseTo(1.5 * 1.3, 6);
-    expect(workerResourceMult(strong, 'research')).toBeCloseTo(1.5, 6);
+    // Intellect 0 is mindless (below MINDLESS_INT): no worker bonus at all on what Intellect drives.
+    expect(workerResourceMult(strong, 'research')).toBeCloseTo(1, 6);
+    expect(workerResourceMult(strong, 'mana')).toBeCloseTo(1, 6);
+    expect(workerResourceMult(wise, 'mana')).toBeCloseTo(1.5 * 1.3, 6);
     expect(workerResourceMult(wise, 'research')).toBeCloseTo(1.5 * 1.3, 6);
     expect(workerResourceMult(wise, 'stone')).toBeCloseTo(1.5, 6);
     expect(workerResourceMult(strong, 'honor')).toBeCloseTo(1.5 * 1.3, 6);
-    expect(workerResourceMult(strong, 'food')).toBeCloseTo(1.5, 6); // food and mana follow no stat
+    expect(workerResourceMult(strong, 'food')).toBeCloseTo(1.5, 6); // food follows no stat
     expect(buildingOutput(s, quarry).stone).toBeCloseTo(3 * 1.5 * 1.3, 6);
     expect(buildingOutput(s, lib).research).toBeCloseTo(3 * 1.5 * 1.3, 6);
+  });
+
+  it('a mindless bound skeleton works a building: Strength output as anyone, Intellect output as if unworked, no XP', () => {
+    expect(MINDLESS_INT).toBe(1);
+    expect(YIELD_STAT.mana).toBe('int');
+    const s = makeTestState(14, 12);
+    s.factions.ashen = { ...structuredClone(s.factions.thorn), id: 'ashen' };
+    s.turnOrder.push('ashen');
+    const tower = makeTestBuilding(s, 'magetower', 'ashen', at(3, 3));
+    const sk = createUnit(s, { faction: 'ashen', pos: tower.pos });
+    expect(sk.bound).toBe(true);
+    expect(statsOf(sk).int).toBe(0);
+    expect(workerOf(s, tower)?.id).toBe(sk.id); // a skeleton works
+    expect(buildingOutput(s, tower).mana).toBeCloseTo(2, 6); // 2 mana, as if unworked
+    progressConstruction(s, 'ashen');
+    expect(earned(sk)).toEqual([]); // bound units learn nothing
+    // Strength output: a quarry on the hills, worked at ×1.5 bare-handed and +3% a point of its Strength.
+    s.tiles[6 * s.width + 6].terrain = 'hills';
+    const quarry = makeTestBuilding(s, 'quarry', 'ashen', at(6, 6));
+    const sk2 = createUnit(s, { faction: 'ashen', pos: quarry.pos });
+    expect(workerResourceMult(sk2, 'stone')).toBeCloseTo(1.5 * (1 + 0.03 * SKELETON_STATS.str), 6);
+    // A revenant has a mind: the house's Intellect counts.
+    const rev = createUnit(s, { faction: 'ashen', pos: at(9, 9), bound: false });
+    expect(workerResourceMult(rev, 'mana')).toBeCloseTo(1.5 * (1 + 0.03 * 5), 6);
   });
 });
 

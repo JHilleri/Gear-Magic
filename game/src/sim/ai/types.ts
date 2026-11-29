@@ -100,6 +100,8 @@ export interface TurnData {
   reachCache: Map<string, { sig: string; reach: ReachInfo[] }>;
   /** Builds started this turn (forces a re-plan). */
   plannedAt: number;
+  /** The skeleton walking to a promotion site to be promoted, and its site (undead.promotionWalk); unset until chosen. */
+  promo?: { unit: number; site: Hex } | null;
 }
 
 /** Per-call view of the world for one AI faction. */

@@ -484,7 +484,15 @@ function beamMaterial(color: THREE.ColorRepresentation): THREE.ShaderMaterial {
 }
 
 const SPELL_COLOR: Record<SpellId, string> = {
-  heal: '#7dff9a', bless: '#ffd76a', fireball: '#ff8a3c', haste: '#6cc8ff', farsight: '#8fe9ff', summon: '#ffb347', storm: '#b39bff',
+  heal: '#7dff9a', bless: '#ffd76a', fireball: '#ff8a3c', haste: '#6cc8ff', farsight: '#8fe9ff', summon: '#ffb347', storm: '#b39bff', mendbound: '#b07bff',
+};
+
+/** Colours of a healing column: beam/ground glow, most swirl streaks, every third streak, sparkles. */
+interface HealTone { main: string; swirl: string; accent: string; sparkle: string }
+const HEAL_TONES: Record<'heal' | 'mendbound', HealTone> = {
+  heal: { main: '#7dff9a', swirl: '#8dff9f', accent: '#ffe58a', sparkle: '#b8ffc0' },
+  // Mend the Bound: violet grave-light shot through with the healing green
+  mendbound: { main: '#b07bff', swirl: '#c9a2ff', accent: '#8dffb0', sparkle: '#dcc6ff' },
 };
 
 interface Effect { update(dt: number): boolean; dispose(): void }
@@ -954,6 +962,28 @@ export const createFxLayer: CreateFxLayer = (ctx: RenderContext): FxLayer => {
     }
   }
 
+  /**
+   * The healing column shared by Heal and Mend the Bound: only the units actually healed (`targets`)
+   * get the beam, swirl and sparkles; the rest of the area just glows faintly.
+   */
+  function healColumns(hexes: THREE.Vector3[], targets: THREE.Vector3[] | undefined, tone: HealTone, sp: number): void {
+    areaCue(hexes, tone.main, sp);
+    for (const h of targets ?? hexes) {
+      beam(h, tone.main, 0.3, 1.25, 1.15, 0.25);
+      const g = groundDecal(h, softDotTexture(), tone.main, 1.3, THREE.AdditiveBlending, 0);
+      let t = 0;
+      addEffect({
+        update(dt) { t += dt * sp; (g.material as THREE.MeshBasicMaterial).opacity = Math.sin(clamp01(t / 1.2) * Math.PI) * 0.55; return t < 1.2; },
+        dispose() { root.remove(g); (g.material as THREE.Material).dispose(); },
+      });
+      for (let i = 0; i < 22; i++) {
+        const a0 = (i / 22) * Math.PI * 2;
+        streaks.emit({ pos: h.clone(), swirl: { center: h.clone().add(new THREE.Vector3(0, rnd(0, 0.2), 0)), rate: 3.2 * sp, rise: rnd(0.6, 1.1) * sp, radius: rnd(0.25, 0.4), angle: a0 }, len: 0.07, width: 0.02, life: rnd(0.8, 1.2) / sp, color: i % 3 ? tone.swirl : tone.accent, alpha: 1.1 });
+      }
+      sparkles(h.clone().add(new THREE.Vector3(0, 0.2, 0)), tone.sparkle, 14, 0.35, 0.8);
+    }
+  }
+
   async function spell(id: SpellId, from: THREE.Vector3, center: THREE.Vector3, radius: number, speed: number, targets?: THREE.Vector3[]): Promise<void> {
     const sp = normSpeed(speed);
     const color = SPELL_COLOR[id];
@@ -1005,22 +1035,15 @@ export const createFxLayer: CreateFxLayer = (ctx: RenderContext): FxLayer => {
       }
       case 'heal': {
         await W(0.15);
-        // only the allies actually healed get the column of light; the area itself just glows faintly
-        areaCue(hexes, '#7dff9a', sp);
-        for (const h of targets ?? hexes) {
-          beam(h, '#7dff9a', 0.3, 1.25, 1.15, 0.25);
-          const g = groundDecal(h, softDotTexture(), '#7dff9a', 1.3, THREE.AdditiveBlending, 0);
-          let t = 0;
-          addEffect({
-            update(dt) { t += dt * sp; (g.material as THREE.MeshBasicMaterial).opacity = Math.sin(clamp01(t / 1.2) * Math.PI) * 0.55; return t < 1.2; },
-            dispose() { root.remove(g); (g.material as THREE.Material).dispose(); },
-          });
-          for (let i = 0; i < 22; i++) {
-            const a0 = (i / 22) * Math.PI * 2;
-            streaks.emit({ pos: h.clone(), swirl: { center: h.clone().add(new THREE.Vector3(0, rnd(0, 0.2), 0)), rate: 3.2 * sp, rise: rnd(0.6, 1.1) * sp, radius: rnd(0.25, 0.4), angle: a0 }, len: 0.07, width: 0.02, life: rnd(0.8, 1.2) / sp, color: i % 3 ? '#8dff9f' : '#ffe58a', alpha: 1.1 });
-          }
-          sparkles(h.clone().add(new THREE.Vector3(0, 0.2, 0)), '#b8ffc0', 14, 0.35, 0.8);
-        }
+        healColumns(hexes, targets, HEAL_TONES.heal, sp);
+        await W(1.15);
+        break;
+      }
+      case 'mendbound': {
+        // Mend the Bound (DESIGN §Summon healing): the heal path in grave violet, a ward ring under each mended summon
+        await W(0.15);
+        healColumns(hexes, targets, HEAL_TONES.mendbound, sp);
+        for (const h of targets ?? hexes) summonCircle(h, '#b07bff', 1.2 / sp);
         await W(1.15);
         break;
       }

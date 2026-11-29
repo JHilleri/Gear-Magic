@@ -11,7 +11,9 @@ import { attackTargets } from '../../sim/actions';
 import { canUpgrade } from '../../sim/economy';
 import { canGiveOrder, HEAL_ORDER_ALERT, ORDER_NAMES, orderWakeWarning } from '../../sim/orders';
 import { canUseSkill, NO_SKILL_TARGET, skillBlocker, skillRange, skillTargets } from '../../sim/skills';
-import { empowerSiteError, raisesElites } from '../../sim/elites';
+import { empowerSiteError, isPromotionSite, PROMOTE_COST, promoteError, raisesElites } from '../../sim/elites';
+import { formatCost } from '../../sim/economy';
+import { raisesDead } from '../../sim/summons';
 import { augmentRank, augmentText, rankedName } from '../../data/ranks';
 import { REST_HEAL } from '../../sim/turn';
 import { canBuildWith, mainAttackKind } from '../../sim/units';
@@ -175,13 +177,17 @@ export function CommandBar() {
   if (hasTools && hereOwn && hereDef) {
     const more = !hereOwn.upgrading && hereOwn.level < hereDef.maxLevel;
     work.push(<Cmd key="upgrade" label="Upgrade" sym="upgrade" hotkey="U" title={more ? `Upgrade ${hereDef.name} to level ${hereOwn.level + 1}` : `Upgrade ${hereDef.name}`}
-      reason={upgradeReason} desc={more ? <UpgradeDetails s={s} b={hereOwn} have={s.factions[viewer]?.resources} builder={u} stationed={u} /> : null}
+      reason={upgradeReason} desc={more ? <UpgradeDetails s={s} b={hereOwn} have={s.factions[viewer]?.resources} builder={u} stationed={u.bound ? undefined : u} /> : null}
       onClick={() => void act(store, { type: 'upgrade', unit: u.id })} />);
   }
   if (hereOwn && hereDef?.recruits) {
-    work.push(<Cmd key="recruit" label="Recruit" sym="recruit" title={`Recruit at this ${hereDef.name}`} reason={notNow}
-      warn={hereOwn.recruitedThisTurn ? 'Already recruited here this turn' : null}
-      desc="Train new troops here; they appear on this hex or next to it."
+    // A house that raises its dead raises bound skeletons for mana (DESIGN §2).
+    const raises = safe(() => raisesDead(viewer), false);
+    work.push(<Cmd key="recruit" label={raises ? 'Raise' : 'Recruit'} sym="recruit" title={`${raises ? 'Raise the dead' : 'Recruit'} at this ${hereDef.name}`} reason={notNow}
+      warn={hereOwn.recruitedThisTurn ? `Already ${raises ? 'raised' : 'recruited'} here this turn` : null}
+      desc={raises
+        ? 'Raise skeletons for mana; they take summon slots, pay no upkeep and appear on this hex or next to it.'
+        : 'Train new troops here; they appear on this hex or next to it.'}
       onClick={() => store.openModal('recruit', { site: hereOwn.id })} />);
   }
   if (hereDef?.armory && !u.monster) {
@@ -189,12 +195,19 @@ export function CommandBar() {
       desc={`Give ${name} items from the stockpile.`}
       onClick={() => store.openModal('equip', { unit: u.id })} />);
   }
-  // Ashen Covenant: raise elites with dark energy on the castle or a mage tower (DESIGN §2).
+  // Ashen Covenant: raise elites with mana on the castle or a mage tower (DESIGN §2).
   if (safe(() => raisesElites(u.faction) && empowerSiteError(s, u) === null, false)) {
-    const dark = Math.floor(s.factions[viewer]?.resources.dark ?? 0);
+    const mana = Math.floor(s.factions[viewer]?.resources.mana ?? 0);
     work.push(<Cmd key="empower" label="Empower" sym="magic" title="Empower" reason={notNow}
-      desc={`Spend dark energy (${dark} stored) on ${name}'s elite augments: +HP, Strength, Dexterity or Intellect, each rank adding mana upkeep.`}
+      desc={`Spend mana (${mana} stored) on ${name}'s elite augments: +HP, Strength, Dexterity or Intellect, each rank adding mana upkeep.`}
       onClick={() => store.openModal('empower', { unit: u.id })} />);
+  }
+  // A bound skeleton on or next to its castle or a mage tower may be promoted into a Revenant (DESIGN §2).
+  if (u.bound && safe(() => isPromotionSite(s, u.faction, u.pos), false)) {
+    work.push(<Cmd key="promote" label="Promote" sym="upgrade" title="Promote to Revenant" sub={formatCost(PROMOTE_COST)}
+      reason={notNow ?? safe(() => promoteError(s, u), 'Cannot promote')}
+      desc={`Spend ${formatCost(PROMOTE_COST)} to raise ${name} a Revenant: the full body and Intellect, experience and levels, and house upkeep; it frees its summon slot and keeps its gear.`}
+      onClick={() => store.openModal('promote', { unit: u.id })} />);
   }
   if (hereOwn?.type === 'forge') {
     work.push(<Cmd key="forge" label="Forge" sym="forge" hotkey="F" title="Forge" reason={notNow}

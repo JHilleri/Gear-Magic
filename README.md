@@ -83,7 +83,7 @@ everything at `http://127.0.0.1:5180/dev/audio.html` (recorded vs procedural, mu
 ```bash
 cd game
 npx tsc --noEmit
-npx vitest run                      # 495 tests (+3 skipped) incl. AI-vs-AI games
+npx vitest run                      # the full suite, incl. AI-vs-AI games
 AI_METRICS=1 npx vitest run tests/ai-metrics.test.ts   # optional: AI behaviour numbers over many seeds
 BALANCE_TABLE=1 npx vitest run tests/balance-table.test.ts   # optional: damage table between level-1 recruits
 npm run build

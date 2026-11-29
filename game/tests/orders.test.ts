@@ -37,6 +37,13 @@ describe('order action', () => {
     expect(validateAction(s, order(full, 'sentry'))).toBeNull();
     expect(validateAction(s, { type: 'order', unit: 999, order: 'sentry' })).toMatch(/No such unit/);
     expect(validateAction(s, { type: 'order', unit: u.id, order: 'nap' as 'heal' })).toMatch(/Unknown order/);
+    // A bound skeleton takes orders, but resting mends it only once its house knows Bone Mending.
+    const sk = makeTestUnit(s, 'valen', at(7, 3), { bound: true, hp: 5 });
+    expect(validateAction(s, order(sk, 'sentry'))).toBeNull();
+    expect(validateAction(s, order(sk, 'heal'))).toMatch(/does not mend by resting/);
+    s.factions.valen.techs.push('bonemending');
+    expect(validateAction(s, order(sk, 'heal'))).toBeNull();
+    s.factions.valen.techs.pop();
 
     // Free: no movement or action is spent, and null cancels.
     const mp = u.mp;

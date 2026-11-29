@@ -1,6 +1,6 @@
 // Game state construction & basic queries. Pure; no three.js / DOM.
 import type {
-  Building, BuildingId, BuildingInstanceId, FactionId, FactionState, GameSettings, GameState, Hex, LogEntry, MonsterKind, Resources, TechId, Tile, Unit,
+  Building, BuildingId, BuildingInstanceId, FactionId, FactionState, GameSettings, GameState, Hex, ItemId, LogEntry, MonsterKind, Resources, TechId, Tile, Unit,
   UnitId, XpCategory,
 } from '../core/types';
 import { hexDistance, inBounds, spiral, tileIndex } from '../core/hex';
@@ -9,9 +9,14 @@ import { FACTIONS, MONSTERS, PLAYABLE_FACTIONS } from '../data/factions';
 import { COMMONER_STATS, LEADER_STATS } from '../data/presets';
 import { BUILDINGS } from '../data/buildings';
 import { TERRAIN } from '../data/terrain';
-import { zeroXp } from '../data/skills';
+import { LEVEL_OPTION_BY_ID, zeroXp } from '../data/skills';
 import { generateMap } from './mapgen';
-import { assignAppearance, createUnit, effectiveStats, mainAttackKind } from './units';
+import { assignAppearance, createUnit, effectiveStats, HP_PER_LEVEL, houseBody, mainAttackKind, statsOf } from './units';
+import { ITEMS } from '../data/items';
+import { makeRevenant } from './elites';
+import { manaCap } from './spells';
+import { mendsWhileStill } from './orders';
+import { summonLimit, summonSlotsUsed } from './summons';
 import { hasAppearance } from '../data/appearance';
 import { queueLevelOffer, settleLevelUps } from './progression';
 import { spawnInitialMonsters } from './neutral';
@@ -21,7 +26,7 @@ export const LOG_CAP = 300;
 
 /** Starting stock of House Valen (DESIGN §2); the other houses start from startingResources. */
 export const STARTING_RESOURCES: Readonly<Resources> = {
-  gold: 60, food: 30, wood: 40, stone: 25, iron: 12, crystal: 0, mana: 0, research: 0, honor: 0, dark: 0,
+  gold: 60, food: 30, wood: 40, stone: 25, iron: 12, crystal: 0, mana: 0, research: 0, honor: 0,
 };
 
 /**
@@ -36,7 +41,7 @@ export function startingResources(f: FactionId): Resources {
   return r;
 }
 
-const zeroResources = (): Resources => ({ gold: 0, food: 0, wood: 0, stone: 0, iron: 0, crystal: 0, mana: 0, research: 0, honor: 0, dark: 0 });
+const zeroResources = (): Resources => ({ gold: 0, food: 0, wood: 0, stone: 0, iron: 0, crystal: 0, mana: 0, research: 0, honor: 0 });
 
 function newFactionState(id: FactionId, n: number, isHuman: boolean): FactionState {
   const isNeutral = id === 'neutral';
@@ -374,8 +379,104 @@ export function migrateAugmentRanks(u: Unit): void {
   else delete u.ranks;
 }
 
-/** Rules revision of a new game. 2: the perk tree (a save below it gets migratePerkTree once). 3: the longer tech tree (migrateTechTree). */
-export const RULES_REVISION = 3;
+/**
+ * Rules revision of a new game. 2: the perk tree (a save below it gets migratePerkTree once). 3: the
+ * longer tech tree (migrateTechTree). 4: the raised dead (migrateRaisedDead: skeletons and revenants).
+ */
+export const RULES_REVISION = 4;
+
+/** The Ashen Covenant's unit body before the raised dead (rules 4): every non-leader had it. */
+const OLD_UNDEAD_STATS = { maxHp: 15, str: 2, dex: 2, int: 2, armor: 0, block: 0, mov: 5, vis: 4 } as const;
+const STAT_KEYS = ['maxHp', 'str', 'dex', 'int', 'armor', 'block', 'mov', 'vis'] as const;
+
+/**
+ * Is old raised-dead unit `u` on the old undead body (OLD_UNDEAD_STATS), or already on the commoner's?
+ * Saves from before the house economies gave Ashen recruits the commoner body and nothing later cut
+ * it down, so the body is read from the base instead of assumed. Strength and Dexterity change only by
+ * the +3 level picks, so each sits on its body's value modulo 3 (old 2, commoner 4); the max HP, less
+ * the house mod, the level-up gains and the learned +Max HP picks, is the body's own. The majority of
+ * the three signals decides; a tie keeps the old body (what every save since the house economies has).
+ * `commonerBodied`: known from elsewhere (a save from before the block stat, older than both bodies' split).
+ */
+export function onOldUndeadBody(u: Unit, commonerBodied = false): boolean {
+  if (commonerBodied) return false;
+  const on = (v: number, body: number) => (((v - body) % 3) + 3) % 3 === 0;
+  let oldVotes = 0;
+  let newVotes = 0;
+  for (const k of ['str', 'dex'] as const) {
+    if (on(u.base[k], OLD_UNDEAD_STATS[k])) oldVotes++;
+    if (on(u.base[k], COMMONER_STATS[k])) newVotes++;
+  }
+  const hpPicks = (u.learned ?? []).filter((l) => l.option === 'stat_hp').length;
+  const hpPick = LEVEL_OPTION_BY_ID.stat_hp?.stat?.maxHp ?? 0;
+  const body = u.base.maxHp - (FACTIONS[u.faction]?.statMods.maxHp ?? 0) - HP_PER_LEVEL * Math.max(0, u.level - 1) - hpPick * hpPicks;
+  if (body === OLD_UNDEAD_STATS.maxHp) oldVotes++;
+  if (body === COMMONER_STATS.maxHp) newVotes++;
+  return oldVotes >= newVotes;
+}
+
+/**
+ * The raised dead (rules 4, DESIGN §2): a unit of a house that raises its dead, from before skeletons
+ * and revenants, becomes one of them. One that has learned anything (a level past 1, XP, an elite
+ * rank, a learned option) is a revenant: a body on the old undead stats moves to the commoner's,
+ * keeping its level-up gains, and its hp rises with its max HP; one already on the commoner body (a
+ * save older than the house economies, onOldUndeadBody) keeps it as it is. Any other is a bound
+ * skeleton: the skeleton body (no Intellect mod), its wound kept (hp moves with max HP), no XP, and no
+ * standing order to rest unless it mends standing still (deserialize). Runs after migrateUnitBalance.
+ */
+export function migrateRaisedDead(u: Unit, commonerBodied = false): void {
+  if (u.isLeader || u.monster || u.bound || !FACTIONS[u.faction]?.raisesDead) return;
+  const elite = Object.values(u.elite ?? {}).some((v) => (v ?? 0) > 0);
+  const learned = (u.learned?.length ?? 0) > 0;
+  if (u.level >= 2 || (u.xp ?? 0) > 0 || elite || learned) {
+    if (!onOldUndeadBody(u, commonerBodied)) return; // already the revenant body
+    for (const k of STAT_KEYS) u.base[k] += COMMONER_STATS[k] - OLD_UNDEAD_STATS[k];
+    u.hp = Math.max(1, u.hp + COMMONER_STATS.maxHp - OLD_UNDEAD_STATS.maxHp);
+    return;
+  }
+  const before = statsOf(u).maxHp;
+  u.bound = true;
+  u.base = houseBody(u.faction, true);
+  const after = statsOf(u).maxHp;
+  u.hp = Math.max(1, Math.min(after, u.hp + after - before));
+  u.level = 1;
+  u.xp = 0;
+  u.xpByCat = zeroXp();
+  u.levelXpByCat = zeroXp();
+  u.pendingLevelUps = 0;
+  u.levelUpOptions = [];
+  delete u.levelUpXp;
+  delete u.xpFrac;
+}
+
+/** How much a unit's equipment is worth (its items' summed costs), to rank units by their gear. */
+function gearValue(u: Unit): number {
+  let v = 0;
+  for (const it of Object.values(u.equipment ?? {}) as (ItemId | null)[]) {
+    if (!it) continue;
+    for (const n of Object.values(ITEMS[it]?.cost ?? {}) as (number | undefined)[]) v += n ?? 0;
+  }
+  return v;
+}
+
+/**
+ * The raised dead, house-wide (rules 4): an old army can hold more fresh recruits than the new summon
+ * limit, and the excess would fray and crumble from the first turn. While house `f` is over its limit,
+ * its best-equipped bound unit (the oldest on a tie) is made a revenant instead, unpaid, so a loaded
+ * save never starts over the limit.
+ */
+export function promoteMigratedExcess(state: GameState, f: FactionId): void {
+  const bound = Object.values(state.units)
+    .filter((u) => u.faction === f && u.bound && u.hp > 0)
+    .sort((a, b) => gearValue(b) - gearValue(a) || a.id - b.id);
+  for (const u of bound) {
+    if (summonSlotsUsed(state, f) <= summonLimit(state, f)) break;
+    makeRevenant(state, u);
+  }
+}
+
+/** Coin a point of dark energy over the mana cap is worth when the rules 4 migration merges it into mana. */
+export const DARK_OVERFLOW_COIN = 1;
 
 /**
  * The longer tech tree (DESIGN §6): swords, axes and bows used to need no research, and the spells
@@ -422,6 +523,7 @@ export function deserialize(json: string): GameState {
   if (!raw.units || !raw.buildings || !raw.factions || !Array.isArray(raw.turnOrder) || !raw.settings) throw new Error('Save data is incomplete.');
   const state = raw as GameState;
   const n = state.width * state.height;
+  const mergedDark = new Map<FactionId, number>();
   for (const fs of Object.values(state.factions)) {
     if (!Array.isArray(fs.explored) || fs.explored.length !== n) fs.explored = new Array(n).fill(fs.id === 'neutral' ? 1 : 0);
     if (!Array.isArray(fs.visible) || fs.visible.length !== n) fs.visible = new Array(n).fill(fs.id === 'neutral' ? 1 : 0);
@@ -429,29 +531,41 @@ export function deserialize(json: string): GameState {
     fs.spellCooldowns ??= {};
     fs.stockpile ??= {};
     fs.stats ??= { kills: 0, lost: 0, built: 0, researched: 0, spellsCast: 0 };
-    // Honor and dark energy came with the house economies (DESIGN §2): an older save's orcs keep
-    // their gold as honor, and the stocks start at 0.
+    // Honor came with the house economies (DESIGN §2): an older save's orcs keep their gold as honor,
+    // and the stock starts at 0.
     if (fs.resources && !Number.isFinite(fs.resources.honor)) {
       fs.resources.honor = 0;
       if (FACTIONS[fs.id]?.coin === 'honor') { fs.resources.honor = fs.resources.gold ?? 0; fs.resources.gold = 0; }
     }
-    if (fs.resources && !Number.isFinite(fs.resources.dark)) fs.resources.dark = 0;
+    // Dark energy merged into mana (rules 4): whatever a house had stored is now mana, up to the mana
+    // cap (the rest is paid in coin below, once the buildings that set the cap are read).
+    if (fs.resources) {
+      const r = fs.resources as Resources & { dark?: number };
+      if (Number.isFinite(r.dark) && r.dark! > 0) {
+        r.mana = (Number.isFinite(r.mana) ? r.mana : 0) + r.dark!;
+        mergedDark.set(fs.id, r.dark!);
+      }
+      delete r.dark;
+    }
+    if (fs.income) delete (fs.income as Resources & { dark?: number }).dark;
     // A tech that left the house's tree (the undead's Crop Rotation) becomes the one that took its place.
     if (Array.isArray(fs.techs) && fs.id === 'ashen' && fs.techs.includes('croprotation')) {
       fs.techs = fs.techs.filter((t) => t !== 'croprotation');
       if (!fs.techs.includes('soulharvest')) fs.techs.push('soulharvest');
       if (fs.researching === 'croprotation') fs.researching = 'soulharvest';
     }
-    if (fs.income) { fs.income.honor ??= 0; fs.income.dark ??= 0; }
+    if (fs.income) fs.income.honor ??= 0;
   }
   // Units from a save made before the balance pass (no block stat): they also levelled on the old,
   // higher XP thresholds, so the levels their XP already pays for are granted once the state is whole.
   const prePerkTree = (state.rules ?? 1) < 2;
+  const preRaisedDead = (state.rules ?? 1) < 4;
   if ((state.rules ?? 1) < 3) for (const fs of Object.values(state.factions)) if (fs.id !== 'neutral' && Array.isArray(fs.techs)) migrateTechTree(fs.techs);
   state.rules = RULES_REVISION;
   const preBalance: Unit[] = [];
   for (const u of Object.values(state.units)) {
-    if (u.base && !Number.isFinite(u.base.block) && !u.monster) preBalance.push(u);
+    const noBlock = !!u.base && !Number.isFinite(u.base.block) && !u.monster;
+    if (noBlock) preBalance.push(u);
     u.buffs ??= [];
     u.cooldowns ??= {};
     u.efficiency ??= {};
@@ -462,6 +576,8 @@ export function deserialize(json: string): GameState {
     migrateUnitBalance(u);
     if (prePerkTree) migratePerkTree(u);
     migrateAugmentRanks(u);
+    // (a unit with no block stat predates the old undead body: it is commoner-bodied)
+    if (preRaisedDead) migrateRaisedDead(u, noBlock);
     // Gender and looks came later: an older human keeps the gender its name was drawn for.
     if (!u.monster && hasAppearance(u.race) && (!u.gender || (!u.isLeader && (!u.look || !Number.isInteger(u.look.face))))) {
       const female = FACTIONS[u.faction]?.femaleUnitNames?.includes(u.name.replace(/ [IVX]+$/, '')) ?? false;
@@ -469,11 +585,28 @@ export function deserialize(json: string): GameState {
     }
     if (u.order !== undefined && (u.monster || (u.order !== 'heal' && u.order !== 'sentry'))) delete u.order;
   }
+  if (preRaisedDead) {
+    for (const fs of Object.values(state.factions)) if (FACTIONS[fs.id]?.raisesDead) promoteMigratedExcess(state, fs.id);
+  }
+  // Merged dark energy over the mana cap would be cut at the house's next production: it is paid in
+  // the house's coin instead (DARK_OVERFLOW_COIN per point), so the merge loses nothing.
+  for (const [f, dark] of mergedDark) {
+    const r = state.factions[f]?.resources;
+    if (!r) continue;
+    const over = Math.min(dark, r.mana - manaCap(state, f));
+    if (over <= 0) continue;
+    r.mana -= over;
+    const coin = FACTIONS[f]?.coin === 'honor' ? 'honor' : 'gold';
+    r[coin] = (r[coin] ?? 0) + over * DARK_OVERFLOW_COIN;
+  }
+  // A rest order on a unit that no longer mends standing still (a migrated skeleton) would never end.
+  for (const u of Object.values(state.units)) if (u.order === 'heal' && !mendsWhileStill(state, u)) delete u.order;
   state.log ??= [];
   state.winner ??= null;
   state.gameOver ??= false;
   if (!Number.isFinite(state.rngState)) state.rngState = initialRngState(state.settings.seed ?? 1);
   for (const u of preBalance.sort((a, b) => a.id - b.id)) {
+    if (u.bound) continue; // bound units never learn
     // Offers already owed come first (startTurn would draw them the same way), then the new levels'.
     while (u.levelUpOptions.length < u.pendingLevelUps) queueLevelOffer(state, u);
     settleLevelUps(state, u, null);

@@ -456,7 +456,7 @@ function ForecastSide({ u, prof, dist, dealt, killChance, maxHp, label, spent }:
   const name = u.monster ? (u.name || MONSTERS[u.monster]?.name) : u.name;
   return (
     <div class="fc-side" style={{ '--fc': fd.color } as Record<string, string>}>
-      <div class="fc-who"><span class="fc-role">{label}</span><b>{name}</b><span class="t-dim">Lv {u.level}</span></div>
+      <div class="fc-who"><span class="fc-role">{label}</span><b>{name}</b><span class="t-dim">{u.bound ? 'Skeleton' : `Lv ${u.level}`}</span></div>
       {prof ? (
         <>
           <div class="fc-attack"><KindIcon kind={prof.kind} /><span>{prof.name}</span><b>{fmt(prof.damage)}<small>×</small>{prof.strikes}</b></div>

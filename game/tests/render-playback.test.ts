@@ -2,7 +2,7 @@
 // helpers: seated clips for GLB riders, planted-foot walk rate and the unit sidecar parser.
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { makeTestState, makeTestUnit, at } from './helpers';
+import { addAshen, makeTestState, makeTestUnit, at } from './helpers';
 import { beatDependencies, playEventSequence, splitBeats, takeSnapshot, type BeatLookup, type PlaybackHost, type PlaybackPlan } from '../src/render/playback';
 import { seatedClip } from '../src/render/units';
 import { parseUnitMeta } from '../src/render/assets';
@@ -30,6 +30,7 @@ function fakeHost(state: GameState, opts: { cancelled?: () => boolean; animateMo
   const ctx = {
     viewer: state.settings.playerFaction,
     hexCenter: () => new THREE.Vector3(),
+    heightAt: () => 0,
     shake: vi.fn(),
     factionColor: () => new THREE.Color(),
   } as unknown as RenderContext;
@@ -117,6 +118,107 @@ describe('playback: a stale sequence stops touching the layers', () => {
     expect(units.sync.mock.calls.length).toBe(syncsBefore);
     expect(fx.burst).not.toHaveBeenCalled();
     expect(host.refreshFog).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('playback: raised skeletons and promotion', () => {
+  it('a raised skeleton rises in grave violet; a plain recruit gets no burst', async () => {
+    const s = makeTestState(14, 10);
+    addAshen(s);
+    const snap = takeSnapshot(s);
+    const sk = makeTestUnit(s, 'ashen', at(4, 4), { bound: true });
+    const plain = makeTestUnit(s, 'valen', at(6, 4));
+    const { host, units, fx } = fakeHost(s);
+    await playEventSequence(host, s, snap, [
+      { type: 'unitSpawned', unit: sk.id, pos: sk.pos, reason: 'raise' },
+      { type: 'unitSpawned', unit: plain.id, pos: plain.pos, reason: 'recruit' },
+    ], 1);
+    expect(units.animateSpawn).toHaveBeenCalledTimes(2);
+    expect(fx.burst).toHaveBeenCalledTimes(1);
+    expect(fx.burst).toHaveBeenCalledWith(expect.anything(), '#b07bff', expect.any(Number));
+  });
+
+  it('a promotion unbinds the displayed unit, rebases its body and rebuilds its model', async () => {
+    const s = makeTestState(14, 10);
+    addAshen(s);
+    const sk = makeTestUnit(s, 'ashen', at(4, 4), { bound: true, hp: 10 });
+    sk.base = { ...sk.base, maxHp: 15 };
+    const snap = takeSnapshot(s);
+    // the sim promoted it: no longer bound, the commoner's body (+15 max HP), the wound kept
+    delete sk.bound;
+    sk.base = { ...sk.base, maxHp: 30 };
+    sk.hp = 25;
+    const { host, units, fx } = fakeHost(s);
+    let shown: Unit | undefined;
+    units.refreshUnit.mockImplementation(((st: GameState, id: number) => { shown = structuredClone(st.units[String(id)]); }) as () => void);
+    await playEventSequence(host, s, snap, [{ type: 'unitPromoted', unit: sk.id }], 1);
+    expect(units.refreshUnit).toHaveBeenCalledTimes(1);
+    expect(shown?.bound).toBeUndefined();
+    expect(shown?.base.maxHp).toBe(30);
+    expect(shown?.hp).toBe(25);
+    expect(fx.levelUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a promotion changes the display only when its model is rebuilt: a parallel sync during the rite still sees the skeleton', async () => {
+    const s = makeTestState(14, 10);
+    addAshen(s);
+    const sk = makeTestUnit(s, 'ashen', at(4, 4), { bound: true });
+    const snap = takeSnapshot(s);
+    delete sk.bound;
+    const other = makeTestUnit(s, 'ashen', at(8, 4), { bound: true });
+    const { host, units } = fakeHost(s);
+    const seen: (boolean | undefined)[] = [];
+    units.sync.mockImplementation(((st: GameState) => { seen.push(st.units[String(sk.id)]?.bound); }) as () => void);
+    let shown: Unit | undefined;
+    units.refreshUnit.mockImplementation(((st: GameState, id: number) => { shown = structuredClone(st.units[String(id)]); }) as () => void);
+    await playEventSequence(host, s, snap, [
+      { type: 'unitPromoted', unit: sk.id },
+      { type: 'unitSpawned', unit: other.id, pos: other.pos, reason: 'raise' },
+    ], 1, { steps: [{ events: [0], after: [] }, { events: [1], after: [] }] });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen[0]).toBe(true);
+    expect(shown?.bound).toBeUndefined();
+  });
+
+  it('an instant (off-screen) promotion still unbinds the displayed unit', async () => {
+    const s = makeTestState(14, 10);
+    addAshen(s);
+    const sk = makeTestUnit(s, 'ashen', at(4, 4), { bound: true, hp: 10 });
+    sk.base = { ...sk.base, maxHp: 15 };
+    const snap = takeSnapshot(s);
+    delete sk.bound;
+    sk.base = { ...sk.base, maxHp: 30 };
+    sk.hp = 25;
+    const { host, units } = fakeHost(s);
+    let last: Unit | undefined;
+    units.sync.mockImplementation(((st: GameState) => { last = structuredClone(st.units[String(sk.id)]); }) as () => void);
+    await playEventSequence(host, s, snap, [{ type: 'unitPromoted', unit: sk.id }], 1, { steps: [{ events: [0], after: [], instant: true }] });
+    expect(last?.bound).toBeUndefined();
+    expect(last?.base.maxHp).toBe(30);
+    expect(last?.hp).toBe(25);
+  });
+
+  it('Mend the Bound plays only on the summons it mended', async () => {
+    const s = makeTestState(14, 10);
+    addAshen(s);
+    const sk = makeTestUnit(s, 'ashen', at(4, 4), { bound: true });
+    const snap = takeSnapshot(s);
+    const { host, fx } = fakeHost(s);
+    await playEventSequence(host, s, snap, [
+      { type: 'spellCast', faction: 'ashen', spell: 'mendbound', from: at(3, 3), target: at(4, 4), affected: [sk.id] },
+    ], 1);
+    expect(fx.spell).toHaveBeenCalledTimes(1);
+    const targets = (fx.spell.mock.calls[0] as unknown[])[5];
+    expect(Array.isArray(targets) && targets.length).toBe(1);
+  });
+
+  it('a promotion joins its unit\'s beat', () => {
+    const s = makeTestState(14, 10);
+    addAshen(s);
+    const sk = makeTestUnit(s, 'ashen', at(4, 4), { bound: true });
+    const beats = splitBeats([move(sk, at(5, 4)), { type: 'unitPromoted', unit: sk.id }], lookup(s));
+    expect(beats.map((b) => b.events)).toEqual([[0, 1]]);
+    expect(beats[0].keys).toContain(`u:${sk.id}`);
   });
 });
 

@@ -3,8 +3,10 @@ import type { Action, EliteId, Hex, SpellId, Unit } from '../../core/types';
 import { ELITE_UPKEEP } from '../../data/elites';
 import { hexDistance, inBounds, spiral, tileIndex } from '../../core/hex';
 import { SPELLS } from '../../data/spells';
+import { FACTIONS } from '../../data/factions';
 import { TERRAIN } from '../../data/terrain';
-import { fireballDamageAt, HEAL_HP, knownSpells, manaCap, STORM_BOLTS, STORM_DAMAGE } from '../spells';
+import { ELEMENTAL_SLOTS, fireballDamageAt, HEAL_HP, knownSpells, manaCap, MEND_BOUND_HP, STORM_BOLTS, STORM_DAMAGE } from '../spells';
+import { isSummoned, raisesDead, summonLimit, summonRoomError, summonSlotsOf, summonSlotsUsed } from '../summons';
 import { mendOf } from '../skills';
 import { canBuildWith, effectiveStats, getAttackDefs } from '../units';
 import { isVisible } from '../visibility';
@@ -13,9 +15,10 @@ import { getStrategy } from './strategy';
 import { HASTE_MIN_SCORE, hastePlan, ready } from './tactics';
 import { exposureAt } from './threat';
 import type { Ctx } from './types';
-import { attempt, incomeOf, maxHp, mhp, unitsNear, val, valueOf } from './util';
-import { canEmpower, eliteRank, empowerSiteError, raisesElites } from '../elites';
+import { attempt, maxHp, mhp, unitsNear, val, valueOf } from './util';
+import { eliteRank, empowerSiteError, nextEliteCost, raisesElites } from '../elites';
 import { unitRole } from '../progression';
+import { atWar, dearestSpell, manaUpkeepOk, promoReserve, warReserve } from './undead';
 
 interface SpellOption { spell: SpellId; target: Hex; value: number }
 
@@ -83,13 +86,6 @@ function towerReach(ctx: Ctx): { pos: Hex; bonus: number }[] {
 function inReach(ctx: Ctx, spell: SpellId, target: Hex, tw = towerReach(ctx)): boolean {
   const r = SPELLS[spell].range;
   return tw.some((t) => hexDistance(t.pos, target) <= r + t.bonus);
-}
-
-/** Mana of the dearest spell the house knows, Farsight aside (what a pool is saved up for). */
-function dearestSpell(ctx: Ctx): number {
-  let r = 0;
-  for (const sp of knownSpells(ctx.s, ctx.f)) if (sp !== 'farsight') r = Math.max(r, SPELLS[sp].mana);
-  return r;
 }
 
 /**
@@ -175,6 +171,21 @@ function bestFor(ctx: Ctx, spell: SpellId): SpellOption | null {
       }
       break;
     }
+    case 'mendbound': {
+      // Mend the Bound (DESIGN §7): the house's summoned units do not heal by resting, so a cluster
+      // of wounded skeletons (or elementals) is mended in one cast.
+      const hurt = ctx.units.filter((u) => isSummoned(u) && u.hp < maxHp(s, u) - 4);
+      for (const c of centersAround(ctx, hurt, 1)) {
+        let v = 0;
+        for (const u of unitsWithin(ctx, c, 1)) {
+          if (u.faction !== ctx.f || !isSummoned(u)) continue;
+          const mx = maxHp(s, u);
+          v += (Math.min(MEND_BOUND_HP, mx - u.hp) / mx) * valueOf(u) * 0.9;
+        }
+        if (v >= 8 * k) take(c, v);
+      }
+      break;
+    }
     case 'bless': {
       // Before a big attack: allies who can strike this turn, or who stand in harm's way.
       const engaged = (u: Unit) => {
@@ -199,6 +210,8 @@ function bestFor(ctx: Ctx, spell: SpellId): SpellOption | null {
       break;
     }
     case 'summon': {
+      // The elemental takes ELEMENTAL_SLOTS of the house summon limit (DESIGN §2, §7): no cast without them.
+      if (summonRoomError(s, ctx.f, ELEMENTAL_SLOTS)) break;
       // Stone guardians where our holdings or people are under pressure within tower reach: the
       // castle, a building with raiders next to it, or our units with foes at their throats.
       // With mana to spare (two summons' worth) monsters raiding a building count as raiders.
@@ -230,10 +243,10 @@ function bestFor(ctx: Ctx, spell: SpellId): SpellOption | null {
         }
       }
       // An overflowing pool at war: a guardian next to the tower nearest the front joins the
-      // host (or the home guard) for its 8 turns, rather than mana idling. Two at most.
-      const guardians = ctx.units.filter((u) => u.summonTurns).length;
-      const atWar = strat.stance === 'attack' || strat.intruders.some((e) => e.faction !== 'neutral');
-      if (!best && spare && atWar && guardians < 2 && strat.anchor) {
+      // host (or the home guard) for its 8 turns, rather than mana idling. Two at most (by slots).
+      let guardians = 0;
+      for (const u of ctx.units) if (u.summonTurns !== undefined) guardians += summonSlotsOf(u);
+      if (!best && spare && atWar(ctx) && guardians < 2 * ELEMENTAL_SLOTS && strat.anchor) {
         const front = tw.slice().sort((a, b) => hexDistance(a.pos, strat.anchor!) - hexDistance(b.pos, strat.anchor!))[0];
         if (front) {
           for (const h of spiral(front.pos, 2)) {
@@ -316,10 +329,13 @@ export function spellPhase(ctx: Ctx): Action | null {
   const { s, f, fs } = ctx;
   if (!towers(ctx).length) return null;
   const opts: SpellOption[] = [];
+  // The shared mana pool (undead.ts): in peace a pending promotion keeps its mana; at war spells come first.
+  const promo = atWar(ctx) ? 0 : promoReserve(ctx);
   for (const spell of knownSpells(s, f)) {
     const def = SPELLS[spell];
     if ((fs.spellCooldowns[spell] ?? 0) > 0 || fs.resources.mana + 1e-9 < def.mana) continue;
-    if (spell === 'farsight' && fs.resources.mana - def.mana + 1e-9 < scoutReserve(ctx)) continue;
+    const keep = spell === 'farsight' ? Math.max(scoutReserve(ctx), promoReserve(ctx)) : promo;
+    if (fs.resources.mana - def.mana + 1e-9 < keep) continue;
     const o = bestFor(ctx, spell);
     if (o) opts.push(o);
   }
@@ -415,26 +431,31 @@ export function recoverPhase(ctx: Ctx): Action | null {
 }
 
 /**
- * Undead elites (DESIGN §2): spend dark energy on a unit standing on the castle or a mage tower, as
- * long as the mana income can carry the extra upkeep. The stat follows the unit's trade: Grave
- * Might for fighters, Deadeye for shooters, Dark Wisdom for mages, Unholy Vigor for the rest
- * (and for the leader, whose life is the house's).
+ * Undead elites (DESIGN §2): spend mana on a revenant or the leader standing on the castle or a
+ * mage tower (bound skeletons must be promoted first), as long as the mana income can carry the
+ * extra upkeep and the pool keeps its war reserve (and, in a mana-poor pool, a pending promotion's
+ * mana: undead.ts). The stat follows the unit's trade: Grave Might for fighters, Deadeye for
+ * shooters, Dark Wisdom for mages, Unholy Vigor for the rest (and for the leader, whose life is
+ * the house's).
  */
 export function empowerPhase(ctx: Ctx): Action | null {
   if (!raisesElites(ctx.f)) return null;
-  const dark = ctx.fs.resources.dark ?? 0;
-  if (dark < 10) return null;
-  const inc = incomeOf(ctx);
+  const mana = ctx.fs.resources.mana ?? 0;
+  let budget = mana - warReserve(ctx) - promoReserve(ctx);
+  // A house that raises its dead keeps two raises' mana while its summon slots are not full: the host
+  // comes before the ranks.
+  if (raisesDead(ctx.f) && summonSlotsUsed(ctx.s, ctx.f) < summonLimit(ctx.s, ctx.f)) budget -= 2 * (FACTIONS[ctx.f].recruitCost.mana ?? 0);
+  if (budget < 10) return null;
   // Keep the host's mana paid: each rank costs ELITE_UPKEEP a turn.
-  if ((inc.mana ?? 0) - ELITE_UPKEEP < 0 && (ctx.fs.resources.mana ?? 0) < 40) return null;
+  if (!manaUpkeepOk(ctx, ELITE_UPKEEP, 0)) return null;
   const cands = ctx.units
-    .filter((u) => !u.monster && u.summonTurns === undefined && empowerSiteError(ctx.s, u) === null)
+    .filter((u) => !u.monster && !isSummoned(u) && empowerSiteError(ctx.s, u) === null)
     .sort((a, b) => Number(b.isLeader) - Number(a.isLeader) || b.level - a.level || a.id - b.id);
   for (const u of cands) {
     const role = unitRole(u);
     const pick: EliteId = u.isLeader ? 'vigor' : role === 'fighter' ? (eliteRank(u, 'might') <= eliteRank(u, 'vigor') ? 'might' : 'vigor')
       : role === 'archer' ? 'deadeye' : role === 'mage' ? 'wisdom' : 'vigor';
-    if (canEmpower(ctx.s, u, pick) !== null) continue;
+    if (nextEliteCost(u, pick) > budget + 1e-9) continue;
     const a = attempt(ctx, { type: 'empower', unit: u.id, elite: pick });
     if (a) return a;
   }

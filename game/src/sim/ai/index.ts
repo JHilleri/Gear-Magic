@@ -19,6 +19,7 @@ import { researchPhase } from './research-ai';
 import { getStrategy } from './strategy';
 import { attackPhase, leaderPhase, militaryMovePhase, retreatPhase } from './tactics';
 import type { Ctx, TurnData } from './types';
+import { promotePhase } from './undead';
 import { actionKey, attempt } from './util';
 
 /** Per-turn scratch memory (plans, assignments). Create a fresh one at the start of each AI turn. */
@@ -116,6 +117,8 @@ interface Phase { name: string; run: (ctx: Ctx) => Action | null }
 /** Phase order: bookkeeping, economy spend, magic, combat, movement, then late spending. */
 const PHASES: Phase[] = [
   { name: 'levelup', run: levelUpPhase },
+  // (the raised dead, DESIGN §2: a promotion frees a summon slot and makes a channeler, so it goes first)
+  { name: 'promote', run: promotePhase },
   { name: 'empower', run: empowerPhase },
   { name: 'research', run: researchPhase },
   { name: 'build', run: buildPhase },

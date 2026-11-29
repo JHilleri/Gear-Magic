@@ -1,5 +1,6 @@
-// Undead elite augments (DESIGN §2): bought with dark energy, no level-up needed, one stat each,
-// a little stronger than the level-up pick of the same stat, and each rank adds mana upkeep.
+// Undead elite augments (DESIGN §2): bought with mana, no level-up needed, one stat each, a little
+// stronger than the level-up pick of the same stat, and each rank adds mana upkeep. Only units that
+// are not bound (revenants, the leader) may be empowered: skeletons are promoted first.
 import type { EliteId, UnitStats } from '../core/types';
 
 export interface EliteDef {
@@ -22,7 +23,7 @@ export const ELITES: Record<EliteId, EliteDef> = {
 /** Mana upkeep per elite rank, per turn. */
 export const ELITE_UPKEEP = 0.5;
 
-/** Dark energy the `rank`-th rank of an elite augment costs (10, 20, 30…). */
+/** Mana the `rank`-th rank of an elite augment costs (10, 20, 30…). */
 export function eliteCost(rank: number): number {
   return 10 * Math.max(1, rank);
 }

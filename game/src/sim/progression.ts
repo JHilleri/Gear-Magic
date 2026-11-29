@@ -1,7 +1,7 @@
 // XP, levels and level-up choices. See DESIGN §4.7.
 import type { GameEvent, GameState, PassiveId, ActiveId, SkillOptionDef, Unit, UnitStats, XpCategory } from '../core/types';
 import { LEVEL_OPTIONS, LEVEL_OPTION_BY_ID, LEADER_XP_MULT, XP_CATEGORIES, xpToNext, zeroXp } from '../data/skills';
-import { augmentRank, isUpgradable, type AugmentId } from '../data/ranks';
+import { augmentRank, isUpgradable, maxRank, type AugmentId } from '../data/ranks';
 import { rand } from '../core/rng';
 import { FACTIONS } from '../data/factions';
 import { levelOptionCount } from './research';
@@ -143,6 +143,7 @@ export function optionEligible(unit: Unit, opt: SkillOptionDef, state?: GameStat
     case 'passive':
       // An owned augment stays on offer: learning it again is one more rank (DESIGN §4.8).
       if (!opt.passive || (unit.passives.includes(opt.passive) && !isUpgradable(opt.passive))) return false;
+      if (augmentRank(unit, opt.passive) >= maxRank(opt.passive)) return false;
       if (unit.monster) {
         if (ECONOMY_PASSIVES.includes(opt.passive) || CIVIL_PASSIVES.includes(opt.passive) || opt.passive === 'inspiring') return false;
         if (opt.passive === 'marksman') return getAttackDefs(unit).some((a) => a.kind === 'ranged');
@@ -332,10 +333,13 @@ const ROLE_PREFS: Record<Role, Record<string, number>> = {
   mage: {
     stat_int: 9, passive_firemagic: 10, eff_magic: 9, active_firebolt: 8, passive_whitemagic: 7, passive_healaura: 5, passive_manaspring: 6, eff_mana: 6, active_heal: 6,
     passive_regeneration: 4, active_blink: 4, stat_hp: 4, passive_scholar: 3,
+    // (a house that raises its dead: more summon slots, more skeletons)
+    passive_soulbinder: 7,
   },
   leader: {
     passive_leadership: 10, stat_hp: 8, stat_armor: 8, passive_inspiring: 7, active_rally: 7, passive_ironskin: 7,
     passive_fortify: 5, stat_str: 4, eff_attack: 4, passive_regeneration: 4, eff_trade: 3, passive_reflexes: 6,
+    passive_soulbinder: 8,
   },
 };
 

@@ -8,6 +8,7 @@ import { ITEMS } from '../../data/items';
 import { effectiveStats, isMounted } from '../units';
 import { isOperational } from '../state';
 import { itemUnlocked } from '../research';
+import { raisesDead, summonLimit, summonSlotsUsed } from '../summons';
 import { trackAvailable, trackOf, trackOfItem } from './loadout';
 import { adaptedComposition, builderTarget } from './economy-ai';
 import type { Ctx, Strategy, Track } from './types';
@@ -139,6 +140,12 @@ function computeStrategy(ctx: Ctx): Strategy {
     foodRoom = Math.min(foodRoom, Math.floor(spare / per));
   }
   if (!Number.isFinite(foodRoom)) foodRoom = 26;
+  // A house that raises its dead (DESIGN §2): its recruits are bound skeletons that draw no upkeep,
+  // so the army grows into its free summon slots instead (one kept for a builder it still wants).
+  if (raisesDead(f)) {
+    const builderSlot = ctx.builders.length < builderTarget(ctx) ? 1 : 0;
+    foodRoom = Math.max(0, summonLimit(s, f) - summonSlotsUsed(s, f) - builderSlot);
+  }
   const base = (3 + Math.floor(s.round / 3)) * (DIFFICULTY_ARMY[s.settings.difficulty] ?? 1);
   const armyTarget = Math.max(1, Math.min(Math.round(base), ctx.military.length + foodRoom, 26));
 
@@ -160,14 +167,15 @@ function computeStrategy(ctx: Ctx): Strategy {
   if (castleThreat >= 3 && armed.length < castleThreat + 2) stance = 'build';
 
   // Each working mage tower keeps its best mage nearby home to channel in it (+⌊int/3⌋ spell
-  // reach, magic XP): tactics sends it to its tower before any other errand.
+  // reach, magic XP): tactics sends it to its tower before any other errand. A bound skeleton is
+  // mindless (Int 0) and gains no XP: it channels nothing, it waits to be promoted (undead.ts).
   const channelers = new Map<number, Hex>();
   for (const b of ctx.own) {
     if (b.type !== 'magetower' || !isOperational(b)) continue;
     let pick: Unit | null = null;
     let pv = -Infinity;
     for (const u of armed) {
-      if (trackOf(u) !== 'mage' || channelers.has(u.id) || hexDistance(u.pos, b.pos) > 14) continue;
+      if (trackOf(u) !== 'mage' || u.bound || channelers.has(u.id) || hexDistance(u.pos, b.pos) > 14) continue;
       const v = effectiveStats(s, u).int * 2 - hexDistance(u.pos, b.pos);
       if (v > pv) { pv = v; pick = u; }
     }
@@ -185,6 +193,10 @@ function computeStrategy(ctx: Ctx): Strategy {
     for (const id of [...channelers.keys()]) {
       if (garrison.has(id)) continue;
       if (army.size > 2) { army.delete(id); garrison.add(id); } else channelers.delete(id);
+    }
+    // So do skeleton mages: they are on their way to be promoted at home (undead.ts).
+    for (const u of armed) {
+      if (u.bound && trackOf(u) === 'mage' && army.has(u.id) && army.size > 2) { army.delete(u.id); garrison.add(u.id); }
     }
     // Look before leaping: hostile strength we can see around the host (and its goal).
     let ours = 0;
@@ -265,11 +277,15 @@ function computeStrategy(ctx: Ctx): Strategy {
   // unarmed commoners go to the mage track until each has one (economy-ai.channelersShort).
   const towersUp = Math.min(2, ctx.own.filter((b) => b.type === 'magetower').length);
   let mageShort = avail.includes('mage') ? Math.max(0, towersUp - (counts.mage ?? 0)) : 0;
+  // Mindless skeletons make poor mages: the house's mages are promoted from them, one at a time
+  // (undead.ts), so at most one bound unit is on the mage track.
+  let boundMages = ctx.military.filter((u) => u.bound && trackOf(u) === 'mage').length;
   for (const u of ctx.military) {
     if (trackOf(u) !== 'none' || tracks.has(u.id)) continue;
     let bestT: Track = 'archer';
     let bestV = -Infinity;
     for (const t of avail) {
+      if (t === 'mage' && u.bound && boundMages >= 1) continue;
       let v = ((comp[t] ?? 0) / shareSum) * (total + 1) - (counts[t] ?? 0);
       if (t === 'mage' && mageShort > 0) v += 5;
       if ((stockLeft[t] ?? 0) > 0) v += 4;
@@ -279,6 +295,7 @@ function computeStrategy(ctx: Ctx): Strategy {
       if (v > bestV) { bestV = v; bestT = t; }
     }
     tracks.set(u.id, bestT);
+    if (bestT === 'mage' && u.bound) boundMages++;
     if (bestT === 'mage' && mageShort > 0) mageShort--;
     if ((stockLeft[bestT] ?? 0) > 0) stockLeft[bestT]! -= 1;
     counts[bestT] = (counts[bestT] ?? 0) + 1;

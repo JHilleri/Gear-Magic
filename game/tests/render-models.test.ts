@@ -48,6 +48,19 @@ describe('unit body models', () => {
     expect(firstAvailable(unitBodyKeys('human', 'robe', 'robe', 'male'), lib('human_robe'))).toBe('human_robe');
   });
 
+  it('a raised skeleton looks for skeleton art first, then wears its race\'s body', () => {
+    expect(unitBodyKeys('undead', 'commoner', null, undefined, true)).toEqual(['skeleton_commoner', 'skeleton_padded', 'undead_commoner']);
+    expect(unitBodyKeys('undead', 'heavy', 'plate', undefined, true)).toEqual(['skeleton_heavy', 'skeleton_padded', 'undead_heavy']);
+    expect(unitBodyKeys('undead', 'commoner', 'tunic', undefined, true)).toEqual(['skeleton_commoner', 'skeleton_padded', 'undead_padded', 'undead_commoner']);
+    // no skeleton art yet: the undead (revenant) body
+    expect(firstAvailable(unitBodyKeys('undead', 'light', 'leather', undefined, true), lib('undead_light'))).toBe('undead_light');
+    // once it ships it drops in
+    expect(firstAvailable(unitBodyKeys('undead', 'light', 'leather', undefined, true), lib('skeleton_padded', 'undead_light'))).toBe('skeleton_padded');
+    // a revenant (not bound) keeps the undead art, unchanged by default
+    expect(unitBodyKeys('undead', 'light', 'leather')).toEqual(['undead_light']);
+    expect(unitBodyKeys('undead', 'leader', null, undefined, true)).toEqual(['undead_leader']);
+  });
+
   it('hair and beard pieces of a look', () => {
     expect(hairPieceKeys(undefined)).toEqual([]);
     expect(hairPieceKeys({ hair: 'braid', hairColor: 'auburn', eyes: 'green', beard: 'none', face: 0 })).toEqual(['hair_braid']);

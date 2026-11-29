@@ -24,7 +24,7 @@ import { endTurn } from './turn';
 import { exploreRuins } from './neutral';
 import { giveXp, isHumanFaction, logEvent, unitOn } from './ruleutil';
 import { canGiveOrder, setOrder } from './orders';
-import { canEmpower, empower } from './elites';
+import { canEmpower, empower, promote, promoteError } from './elites';
 
 const fail = (error: string): ActionResult => ({ ok: false, error, events: [] });
 
@@ -138,6 +138,11 @@ export function validateAction(state: GameState, action: Action): string | null 
       if (typeof u === 'string') return u;
       return canEmpower(state, u, action.elite);
     }
+    case 'promote': {
+      const u = ownUnit(state, action.unit, f);
+      if (typeof u === 'string') return u;
+      return promoteError(state, u);
+    }
     case 'customize': {
       const u = ownUnit(state, action.unit, f);
       if (typeof u === 'string') return u;
@@ -220,6 +225,9 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       break;
     case 'empower':
       events = empower(state, state.units[String(action.unit)], action.elite);
+      break;
+    case 'promote':
+      events = promote(state, state.units[String(action.unit)]);
       break;
     case 'customize':
       events = customize(state.units[String(action.unit)], action);

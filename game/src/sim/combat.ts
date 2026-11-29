@@ -11,11 +11,12 @@ import { FACTIONS } from '../data/factions';
 import { augmentRank, berserkMult, drainShare, extraReactions, fireMagicMult, leadershipMult, marksmanMin, venomDamage } from '../data/ranks';
 import { getTile, isEnemy } from './state';
 import { effectiveStats, getAttackDefs, isMounted, eff, mainAttackKind } from './units';
-import { resourceMult, techDamageMult } from './research';
+import { killRewardMult, techDamageMult } from './research';
 import { checkVictory } from './turn';
 import { buildingOn, giveXp, isFunctional, isHumanFaction, logEvent, logFor, round2, roundHalfUp, unitOn } from './ruleutil';
 import { FIGHT_HONOR, killReward } from './houses';
 import { orderInterrupted } from './orders';
+import { manaCap } from './spells';
 
 // ───────────────────────────── modifiers ─────────────────────────────
 
@@ -515,9 +516,10 @@ export function applyDamage(
   return events;
 }
 
-/** Kill XP: 8 × level (4 for level-0 summons). */
+/** Kill XP: 8 × level (4 for level-0 summons and bound skeletons). */
 export function killXp(victim: Unit): number {
-  return victim.level <= 0 ? 4 : 8 * victim.level;
+  // A summon (level 0) or a bound skeleton (it never learns) teaches its killer little.
+  return victim.level <= 0 || victim.bound ? 4 : 8 * victim.level;
 }
 
 /**
@@ -552,13 +554,16 @@ export function killUnit(state: GameState, unit: Unit, killer: Unit | null, cat?
   events.push(...logFor(state, [unit.faction, killer?.faction ?? creditFaction],
     killer ? `${unit.name} is slain by ${killer.name}.` : `${unit.name} has perished.`, 'combat', unit.faction));
 
-  // A kill pays the slayer's house (honor for orcs, dark energy for the undead; DESIGN §2).
+  // A kill pays the slayer's house (honor for orcs, mana for the undead; DESIGN §2), times its kill
+  // multiplier (Soul Harvest: +50%). Mana never rises past the house's mana cap.
   if (creditFaction) {
     const fsk = state.factions[creditFaction];
     if (fsk) {
+      const mult = killRewardMult(state, creditFaction);
       for (const [r, n] of Object.entries(killReward(creditFaction, unit)) as [ResourceId, number][]) {
-        // (Soul Harvest: +50% dark energy.)
-        fsk.resources[r] = round2((fsk.resources[r] ?? 0) + n * (r === 'dark' ? resourceMult(state, creditFaction, 'dark') : 1));
+        let v = round2((fsk.resources[r] ?? 0) + n * mult);
+        if (r === 'mana') v = Math.max(fsk.resources.mana ?? 0, Math.min(v, manaCap(state, creditFaction)));
+        fsk.resources[r] = v;
       }
     }
   }

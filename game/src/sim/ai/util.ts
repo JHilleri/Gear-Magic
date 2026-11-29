@@ -1,5 +1,7 @@
 // Shared AI helpers: action validation, distance fields, unit valuation. Pure, deterministic.
-import type { Action, AttackKind, Building, CombatForecast, FactionId, GameState, Hex, ReachInfo, Resources, TerrainId, Unit } from '../../core/types';
+import type {
+  Action, AttackKind, Building, BuildingId, CombatForecast, FactionId, GameState, Hex, ReachInfo, ResourceId, Resources, TerrainId, Unit,
+} from '../../core/types';
 import { DIRS, hexDistance, inBounds, indexToHex, tileIndex } from '../../core/hex';
 import { TERRAIN } from '../../data/terrain';
 import { FACTIONS } from '../../data/factions';
@@ -8,7 +10,8 @@ import { validateAction } from '../actions';
 import { reachable } from '../pathfinding';
 import { forecastFrom, oppositeHex } from '../combat';
 import { unitOn } from '../ruleutil';
-import { factionIncome } from '../economy';
+import { factionIncome, MINDLESS_INT, YIELD_STAT } from '../economy';
+import { baseOutput } from '../houses';
 import { isVisible } from '../visibility';
 import { effectiveStats, getAttackDefs, isMounted, unitValue } from '../units';
 import type { Ctx } from './types';
@@ -181,12 +184,28 @@ export function reachOf(ctx: Ctx, u: Unit): ReachInfo[] {
 }
 
 /**
+ * What a house's upkeep depends on besides its head count (DESIGN §2): how many of its units are
+ * bound (upkeep-free skeletons; a promotion frees one) and how many elite ranks it carries (each
+ * adds ELITE_UPKEEP). Part of incomeOf's cache key so a promotion or an augment within the turn is seen.
+ */
+function upkeepSig(ctx: Ctx): string {
+  let bound = 0;
+  let ranks = 0;
+  for (const u of ctx.units) {
+    if (u.bound) bound++;
+    if (u.elite) for (const k in u.elite) ranks += u.elite[k as keyof typeof u.elite] ?? 0;
+  }
+  return `${bound}|${ranks}`;
+}
+
+/**
  * factionIncome, memoised for the turn while the faction's units and buildings are unchanged
- * (recruits and losses change upkeep; workers moving between buildings are a rounding error).
+ * (recruits and losses change upkeep, and so do promotions and augments; workers moving between
+ * buildings are a rounding error).
  */
 export function incomeOf(ctx: Ctx): Resources {
   if (ctx.income) return ctx.income;
-  const sig = `${ctx.units.length}|${ctx.own.length}`;
+  const sig = `${ctx.units.length}|${ctx.own.length}|${upkeepSig(ctx)}`;
   const c = ctx.t.incomeCache;
   if (c && c.sig === sig) ctx.income = c.inc;
   else {
@@ -318,6 +337,17 @@ export function powerOf(s: GameState, u: Unit): number {
   }
   // Block counts like ~10% armor per point against the 8–12 damage strikes of the early armies.
   return (Math.max(1, u.hp) * best * (1 + st.armor / 100 + (st.block ?? 0) / 10)) / 10;
+}
+
+/** A mindless worker (a skeleton, Int below MINDLESS_INT): it adds nothing to Intellect-driven output (DESIGN §5). */
+export function isMindless(ctx: Ctx, u: Unit): boolean {
+  return effectiveStats(ctx.s, u).int < MINDLESS_INT;
+}
+
+/** Does every resource building `type` yields for house `f` follow Intellect (library, house, mage tower)? */
+export function intOnly(type: BuildingId, f: FactionId): boolean {
+  const out = Object.entries(baseOutput(type, f)).filter(([, n]) => (n ?? 0) > 0);
+  return out.length > 0 && out.every(([r]) => YIELD_STAT[r as ResourceId] === 'int');
 }
 
 /** True if the unit carries a real weapon (or is a creature that fights natively). */

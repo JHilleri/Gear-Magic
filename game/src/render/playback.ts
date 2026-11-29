@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Building, GameEvent, GameState, Hex, Unit, UnitId } from '../core/types';
 import { hexEq, inBounds, tileIndex } from '../core/hex';
 import { SPELLS } from '../data/spells';
+import type { FxExtras } from './fx';
 import { FOOT_SPEED, type BuildingLayerApi, type FxLayerApi, type RenderContext, type UnitLayerApi } from './types';
 
 export interface PlaybackLayers {
@@ -40,6 +41,8 @@ export function takeSnapshot(state: GameState): Snapshot {
 }
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Grave violet of a raised skeleton and of a promotion's rune circle (units.ts BOUND_SPAWN_COLOR). */
+const RAISE_COLOR = '#b07bff';
 
 /**
  * One step of a scheduled playback: some of the sequence's events, played in order once the
@@ -121,6 +124,23 @@ export async function playEventSequence(
   const ownUnit = (u: Unit | undefined) => !!u && u.faction === viewer;
   const later = (ms: number, fn: () => void) => setTimeout(() => { if (!stale()) fn(); }, ms);
 
+  /**
+   * The display copy of a promoted unit as the sim left it: unbound, its body rebased, level and XP
+   * reset, the wound kept (hp rises by the max HP gained). Shared by the animated and instant paths.
+   */
+  const promoteDisplay = (id: UnitId) => {
+    const u = units[String(id)];
+    if (!u) return;
+    const fresh = state.units[String(id)];
+    if (fresh) {
+      u.hp = Math.max(1, u.hp + fresh.base.maxHp - u.base.maxHp);
+      u.base = structuredClone(fresh.base);
+      u.level = fresh.level;
+      u.xp = fresh.xp;
+    }
+    delete u.bound;
+  };
+
   /** Play events[idx[p]] (and, for a run of deaths, the ones after it); returns the last position used. */
   const playAt = async (idx: readonly number[], p: number, sp: number): Promise<number> => {
     const ev = events[idx[p]];
@@ -170,6 +190,8 @@ export async function playEventSequence(
         syncUnits();
         if (vis(ev.pos)) {
           if (ev.reason === 'summon') layers.fx.burst(above(ev.pos, 0.2), '#c9b48a', 40);
+          // a skeleton raised from the grave (DESIGN §Raising): grave-violet earth instead of the summon's dust
+          else if (ev.reason === 'raise') layers.fx.burst(above(ev.pos, 0.2), RAISE_COLOR, 36);
           await safe('animateSpawn', () => layers.units.animateSpawn(ev.unit, sp));
         }
         break;
@@ -195,10 +217,37 @@ export async function playEventSequence(
         break;
       }
       case 'unitEmpowered': {
-        // An undead elite rank: the same rising burst as a level-up.
+        // An elite augment (a revenant or the leader, paid in mana): the same rising burst as a level-up.
         if (unitVisible(ev.unit)) {
           layers.fx.levelUp(anchor(ev.unit));
           await wait(250 / sp);
+        }
+        break;
+      }
+      case 'unitPromoted': {
+        // A skeleton raised a Revenant (DESIGN §Promotion): it is no longer bound, its body is rebased and
+        // the wound kept (hp rises by the max HP gained). The model rebuild (refreshUnit) is the sparkle
+        // and flash; a violet rune circle and beam mark the rite. The display copy changes only after the
+        // circle, right before refreshUnit: a parallel beat's syncUnits in the meantime must not see the
+        // new signature and rebuild the model silently (no flash).
+        if (!units[String(ev.unit)]) break;
+        if (unitVisible(ev.unit)) {
+          const fx = layers.fx;
+          const circle = (fx as Partial<FxExtras>).summonCircle;
+          if (typeof circle === 'function') {
+            const g = anchor(ev.unit);
+            g.y = ctx.heightAt(g.x, g.z);
+            circle(g, RAISE_COLOR, 1.4 / sp);
+          }
+          await wait(300 / sp);
+          if (stale()) return p;
+          promoteDisplay(ev.unit);
+          await safe('refreshUnit', () => layers.units.refreshUnit(display(), ev.unit));
+          fx.levelUp(anchor(ev.unit));
+          await wait(250 / sp);
+        } else {
+          promoteDisplay(ev.unit);
+          await safe('refreshUnit', () => layers.units.refreshUnit(display(), ev.unit));
         }
         break;
       }
@@ -231,7 +280,7 @@ export async function playEventSequence(
         const from = above(ev.from, 1.15);
         const center = ctx.hexCenter(ev.target);
         // ally-only spells: the heavy effect plays on the units actually affected (that the viewer sees)
-        const targets = ev.spell === 'heal' || ev.spell === 'bless'
+        const targets = ev.spell === 'heal' || ev.spell === 'bless' || ev.spell === 'mendbound'
           ? (ev.affected ?? []).filter(unitVisible).map((id) => { const a = anchor(id); a.y = ctx.heightAt(a.x, a.z); return a; })
           : undefined;
         const anims: Promise<void>[] = [safe('fx.spell', () => layers.fx.spell(ev.spell, from, center, def?.radius ?? 0, sp, targets))];
@@ -400,6 +449,8 @@ export async function playEventSequence(
         break;
       }
       case 'unitLeveled': { const u = units[String(ev.unit)]; if (u) u.level = ev.level; break; }
+      // the applyStep's syncUnits sees the signature change (no longer bound) and rebuilds the model
+      case 'unitPromoted': promoteDisplay(ev.unit); break;
       case 'unitDamaged': { const u = units[String(ev.unit)]; if (u) u.hp = Math.max(0, u.hp - ev.amount); break; }
       case 'unitHealed': {
         const u = units[String(ev.unit)], fresh = state.units[String(ev.unit)];
@@ -561,7 +612,7 @@ export function splitBeats(events: readonly GameEvent[], look: BeatLookup): Beat
         unit(ev.unit);
         break;
       }
-      case 'unitLeveled': case 'unitEquipped': {
+      case 'unitLeveled': case 'unitEquipped': case 'unitPromoted': {
         if (cur && (touches(`u:${ev.unit}`) || leadMove(ev.unit))) attach(i); else open(i, ev);
         unit(ev.unit);
         break;

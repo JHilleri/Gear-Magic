@@ -9,6 +9,14 @@ export type AugmentId = PassiveId | ActiveId;
 /** Augments that unlock something and have nothing to grow: learned once. */
 export const SINGLE_RANK: readonly AugmentId[] = ['masonry', 'devotion'];
 
+/** Augments with a highest rank (Soulbinder: 3); the rest rank up without end. */
+const MAX_RANKS: Partial<Record<AugmentId, number>> = { soulbinder: 3 };
+
+/** The highest rank `id` can reach (1 for building unlocks; Infinity for most). */
+export function maxRank(id: AugmentId): number {
+  return SINGLE_RANK.includes(id) ? 1 : MAX_RANKS[id] ?? Infinity;
+}
+
 /** Can `id` be learned again for a higher rank? */
 export function isUpgradable(id: AugmentId): boolean {
   return !SINGLE_RANK.includes(id);
@@ -71,6 +79,8 @@ export const industriousMult = (r: number): number => 1 + 0.25 * r;
 export const fireMagicMult = (r: number): number => 1 + 0.15 * r;
 /** Healing Aura: HP adjacent allies heal at the start of each turn (weak: 2 a rank). */
 export const auraHeal = (r: number): number => 2 * r;
+/** Soulbinder: summon slots its holder adds to the house limit (sim/summons SOULBINDER_SLOTS a rank). */
+export const soulbinderSlots = (r: number): number => 2 * Math.min(3, r);
 /** Blink: teleport range. */
 export const blinkRange = (r: number): number => 3 + (r - 1);
 
@@ -109,6 +119,7 @@ export function augmentText(id: AugmentId, r: number): string {
       ? `At the start of each turn, cures this unit and adjacent allies of poison and heals the poisoned ones ${3 * (n - 1)} HP.`
       : 'At the start of each turn, cures this unit and adjacent allies of poison.';
     case 'healaura': return `Adjacent allies heal ${auraHeal(n)} HP at the start of each turn.`;
+    case 'soulbinder': return `+${soulbinderSlots(n)} summon slots for the house while this unit lives (up to rank 3).`;
     case 'whirlwind': return `Strike every adjacent enemy with your melee attack at ${pct(whirlwindShare(n))}% damage, no retaliation.`;
     case 'recover': return `Heal yourself ${recoverHp(n)} HP and cure poison.`;
     case 'blink': return `Teleport to an empty hex within ${blinkRange(n)}.`;
