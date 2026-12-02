@@ -44,6 +44,7 @@ import {
   deleteSave, hasSavedGame, loadGameState, loadSettings, saveGameState, saveInfo, savesInfo, saveSettings, type ExtraPrefs, type SaveSlot,
 } from './session';
 import { attachInput } from './input';
+import { tapWord } from './touch';
 import { createDebugOverlay, type DebugOverlay } from './debug';
 import { audio, playSfx, type SfxName } from '../audio/sfx';
 import { music } from '../audio/music';
@@ -55,6 +56,12 @@ export interface GameController extends GameStore {
   ready(): void;
   hover(h: Hex | null): void;
   click(h: Hex | null, button: 'left' | 'right'): void;
+  /**
+   * A tap on a touch screen, where nothing hovers: the first tap on a hex that would act (move,
+   * attack, cast, use a skill) shows what a mouse shows on hover (path, forecast, blast preview);
+   * a second tap on the same hex carries it out. Anything else (select, inspect, cancel) is a click.
+   */
+  tap(h: Hex | null): void;
   setShift(down: boolean): void;
   command(c: KeyCommand): void;
   readonly renderer: WorldRenderer;
@@ -239,6 +246,8 @@ class Controller implements GameController {
   private live: { steps: PlaybackStep[]; tiers: StepTier[]; started: Set<number> } | null = null;
   /** A harmful cast / skill that would hit own units: armed by a first click, fired by a second. */
   private friendlyArm: { key: string; until: number } | null = null;
+  /** Touch: the hex (with the state version and mode) whose preview is up and that the next tap carries out. */
+  private tapArm: string | null = null;
   private effectCache = new Map<string, EffectPreview | { error: string }>();
   private towardCache = new Map<string, TowardPlan>();
   /**
@@ -1222,9 +1231,51 @@ class Controller implements GameController {
       return;
     }
     const mode = this.ui.mode;
+    const intent = this.intentAt(h, button);
+    if (!this.confirmFriendlyFire(intent)) return;
+    // The attack command is spent once it picks a target: the unit stays selected.
+    if (mode.kind === 'attack' && (intent.kind === 'attack' || intent.kind === 'moveAttack')) {
+      this.setUi({ mode: { kind: 'unit', unit: mode.unit } });
+    }
+    void this.execIntent(intent);
+  }
+
+  tap(h: Hex | null): void {
+    const s = this.state;
+    if (!s || this.ui.screen !== 'game') return;
+    if (!h || this.ui.busy || this.ui.modal) { this.tapArm = null; this.click(h, 'left'); return; }
+    const intent = this.intentAt(h, 'left');
+    const acts = intent.kind === 'move' || intent.kind === 'moveToward' || intent.kind === 'attack' || intent.kind === 'moveAttack'
+      || intent.kind === 'cast' || intent.kind === 'skill';
+    if (!acts) {
+      this.tapArm = null;
+      this.click(h, 'left');
+      this.hover(intent.kind === 'invalid' ? h : null);   // (an invalid target keeps its "why not" preview)
+      return;
+    }
+    const mode = this.ui.mode;
+    const key = `${this.version}|${JSON.stringify(mode)}|${h.q},${h.r}`;
+    // The key holds until the action goes through (the state version moves on): a friendly-fire
+    // warning asks for one more tap on the same hex, not for the preview again.
+    if (this.tapArm === key) {
+      this.click(h, 'left');
+      this.shift = false;
+      return;
+    }
+    this.tapArm = key;
+    this.shift = false;   // a new preview starts from the default attack (the forecast offers the other)
+    const cur = this.ui.hoverHex;
+    if (cur && hexEq(cur, h)) this.updateHover(); else this.hover(h);
+    playSfx('hover');
+  }
+
+  /** What a click on `h` would do right now (nothing is carried out). */
+  private intentAt(h: Hex, button: 'left' | 'right'): ClickIntent {
+    const s = this.state!;
+    const mode = this.ui.mode;
     const sel = mode.kind === 'unit' || mode.kind === 'attack' ? getUnit(s, mode.unit) ?? null : null;
     const other = this.visibleUnitAt(h);
-    const intent = resolveClick({
+    return resolveClick({
       hex: h,
       button,
       swap: this.shift,
@@ -1256,12 +1307,6 @@ class Controller implements GameController {
         return 'error' in t ? t.error : null;
       } : undefined,
     });
-    if (!this.confirmFriendlyFire(intent)) return;
-    // The attack command is spent once it picks a target: the unit stays selected.
-    if (mode.kind === 'attack' && (intent.kind === 'attack' || intent.kind === 'moveAttack')) {
-      this.setUi({ mode: { kind: 'unit', unit: mode.unit } });
-    }
-    void this.execIntent(intent);
   }
 
   /**
@@ -1290,7 +1335,7 @@ class Controller implements GameController {
     const lethal = hurt.some((e) => e.killChance > 0);
     const who = leader ? `your leader ${leader.name}${names.length > 1 ? ` and ${names.length - 1} more of your units` : ''}`
       : names.length === 1 ? `your ${names[0].name}` : `${names.length} of your units`;
-    this.toast(`This would hit ${who}${lethal ? ' — fatally' : ''}. Click the same hex again to go ahead.`, leader || lethal ? 'bad' : 'warning', { key: 'friendly-fire' });
+    this.toast(`This would hit ${who}${lethal ? ' — fatally' : ''}. ${tapWord()} the same hex again to go ahead.`, leader || lethal ? 'bad' : 'warning', { key: 'friendly-fire' });
     playSfx('error', { gain: 0.8 });
     return false;
   }

@@ -1,0 +1,261 @@
+/* Touch screens and small windows. Loaded after styles.css / commandbar.css / sheet.css.
+
+   Three layers:
+   1. touch input (html.touch-input, set by game/touch.ts): no keyboard hints, finger-sized targets,
+      close buttons on the unit and tile panels;
+   2. compact HUD (a phone in either orientation): panels fold to a header, one-line chronicle,
+      the command bar scrolls sideways instead of wrapping;
+   3. the two phone layouts: portrait (narrow: the HUD stacks top and bottom, full width) and
+      landscape (short: the desktop arrangement, shrunk). */
+
+/* ───────────────────────────── 1. touch input ───────────────────────────── */
+@media (pointer: coarse) {
+  /* A little larger than a 720p desktop: the screen is held closer but read at a glance. */
+  html { font-size: clamp(13px, min(calc(0.55vw + 6.5px), calc(1.1vh + 5.5px)), 28px); }
+}
+.touch-input .kbd, .touch-input .cb-key, .touch-input .ai-ff { display: none; }
+
+.panel-tools { display: none; flex: none; gap: 0.3rem; margin-left: auto; align-self: flex-start; }
+.touch-input .panel-tools { display: flex; }
+.panel-tool {
+  width: 2.3rem; height: 2.3rem;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 0.3rem;
+  color: var(--gold);
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(216, 177, 90, 0.32);
+}
+.panel-tool:active { background: rgba(216, 177, 90, 0.2); }
+.panel-tool svg { width: 0.95rem; height: 0.95rem; transition: transform 0.15s; }
+.panel-tools .fold-btn { display: none; }   /* (compact HUD only) */
+.fold-btn.open svg { transform: rotate(180deg); }
+
+/* The other attack, offered in the forecast where there is no Shift key. */
+.fc-foot-touch { display: flex; align-items: center; justify-content: center; gap: 0.6rem; font-size: 0.74rem; }
+.fc-alt { pointer-events: auto; }
+
+.touch-input .modal-close { width: 2.9rem; height: 2.9rem; min-width: 44px; min-height: 44px; margin: -0.45rem -0.6rem -0.3rem 0; }
+.touch-input .modal-close svg { width: 1.15rem; height: 1.15rem; }
+.touch-input .modal-close:active { background: rgba(90, 60, 20, 0.2); }
+.touch-input .btn { min-height: 2.5rem; }
+.touch-input .btn-small { min-height: 2.2rem; padding: 0.3rem 0.75rem; }
+.touch-input .seg { padding: 0.6rem 0.9rem; }
+.touch-input .log-toggle { width: 2.4rem; height: 1.9rem; }
+.touch-input .next-unit { padding: 0.5rem 0.8rem; }
+.touch-input .toggle { width: 3.2rem; height: 1.8rem; }
+.touch-input .toggle-knob { width: 1.4rem; height: 1.4rem; top: 0.14rem; }
+.touch-input .toggle.on .toggle-knob { transform: translateX(1.4rem); }
+.touch-input .ui-root input[type='range'] { height: 0.6rem; }
+.touch-input .ui-root input[type='range']::-webkit-slider-thumb { width: 1.7rem; height: 1.7rem; }
+.touch-input .ui-root input[type='range']::-moz-range-thumb { width: 1.7rem; height: 1.7rem; }
+.touch-input .help-topic { padding: 0.65rem 0.6rem; }
+.help-controls .touch-controls td.keys { white-space: normal; width: 6.5rem; color: #3a2410; }
+.touch-input .title-btn { padding: 0.9rem 1rem; }
+/* Lists scroll under a finger without dragging the page or the map behind them. */
+.modal-body, .unit-panel, .tile-panel, .log-list, .tech-scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* ───────────────────────────── 2. compact HUD ───────────────────────────── */
+@media (max-width: 760px), (max-height: 520px) {
+  .panel-tools, .panel-tools .fold-btn { display: flex; }
+
+  /* Resources: icon and number only, a row that scrolls sideways if a house has many. */
+  .res-list { gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .res-list::-webkit-scrollbar { display: none; }
+  .res-chip { flex: none; min-width: 0; gap: 0.22rem; padding: 0.1rem 0.4rem 0.1rem 0.2rem; }
+  .res-chip + .res-chip { border-left: 0; }
+  .res-chip .icon, .res-sym { width: 1.35rem !important; height: 1.35rem !important; }
+  .res-amount { font-size: 0.92rem; }
+  .res-delta { font-size: 0.66rem; }
+  .round-banner { height: 2.3rem; padding: 0 0.7rem 0 0.5rem; gap: 0.45rem; }
+  .round-num { font-size: 1.05rem; }
+  .round-faction b { display: none; }
+  .round-faction { display: flex; }
+  .hud-btn { width: 2.9rem; height: 2.9rem; }
+
+  /* Unit panel, folded: portrait beside name, status and bars; the stats row under them. Equipment,
+     attacks and skills are a tap away (unfold, or the portrait opens the full sheet). */
+  .unit-panel { padding: 0.45rem 0.5rem 0.5rem; gap: 0.35rem; }
+  .unit-panel.folded { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0.65rem; row-gap: 0.3rem; align-items: start; }
+  .unit-panel.folded .up-head { display: contents; }
+  .unit-panel.folded .up-portrait-wrap { grid-column: 1; grid-row: 1 / span 2; width: 4.3rem; height: 5.4rem; margin: 0.3rem 0 0.3rem 0.1rem; }
+  .unit-panel.folded .up-id { grid-column: 2 / span 2; grid-row: 1; padding-top: 0; }
+  /* The two buttons sit in the corner beside the name and role lines; the status pills run full width under them. */
+  .unit-panel .panel-tools { position: absolute; top: 0.45rem; right: 0.5rem; }
+  .unit-panel .up-name, .unit-panel .up-role { padding-right: 5.2rem; }
+  .unit-panel.folded .up-bars { grid-column: 2 / span 2; grid-row: 2; align-self: end; }
+  .unit-panel.folded .up-stats { grid-column: 1 / -1; }
+  .unit-panel.folded .up-equip, .unit-panel.folded .up-attacks, .unit-panel.folded .up-skills, .unit-panel.folded .up-faction { display: none; }
+  .up-name, .up-name.long { font-size: 1rem; -webkit-line-clamp: 1; }
+  .up-role { font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .level-badge, .lu-badge { width: 1.6rem; height: 1.6rem; font-size: 0.85rem; }
+  .stat { padding: 0.18rem 0 0.14rem; }
+
+  /* Tile panel, folded: what the hex is, its three numbers, and a building's name, progress and buttons. */
+  .tile-panel { padding: 0.45rem 0.5rem 0.5rem; gap: 0.4rem; }
+  .tile-panel.folded > :not(.tp-head):not(.tp-grid):not(.tp-building) { display: none; }
+  .tile-panel.folded .tp-building > :not(.tp-bhead):not(.tp-construction):not(.tp-actions) { display: none; }
+  .tile-panel.folded:has(.tp-building) .tp-grid { display: none; }
+  .tile-panel.folded .tp-building { padding-top: 0.4rem; gap: 0.4rem; }
+  .terrain-swatch { width: 1.8rem; height: 2.05rem; }
+  .tp-stat { padding: 0.22rem 0.2rem; }
+
+  /* Chronicle: the latest line; its button opens the history. */
+  .event-log { padding: 0.25rem 0.3rem 0.25rem 0.5rem; }
+  .event-log:not(.open) { display: flex; align-items: center; gap: 0.3rem; }
+  .event-log:not(.open) .log-head { order: 2; margin: 0; flex: none; }
+  .event-log:not(.open) .log-head > span { display: none; }
+  .event-log:not(.open) .log-list { flex: 1; min-width: 0; max-height: none; }
+  .event-log:not(.open) .log-entry:not(:last-child) { display: none; }
+  .event-log:not(.open) .log-entry { opacity: 1 !important; animation: none; }
+  .event-log:not(.open) .log-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .event-log.open .log-list { max-height: min(22rem, calc(var(--vh) - var(--topbar-h) - 14rem)); }
+  .log-toggle { width: 2.4rem; height: 1.9rem; }
+
+  /* Command bar: one row that scrolls sideways (wrapping upward would bury the map). */
+  .command-bar-wrap { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .command-bar-wrap::-webkit-scrollbar { display: none; }
+  .command-bar { flex: none; flex-wrap: nowrap; max-width: none; margin: 0 auto; }
+  .cb-group, .cb-pair { flex: none; }
+  .cb-label { font-size: 0.56rem; }
+
+  .endturn { height: 3.5rem; }
+  .endturn-label { font-size: 1.1rem; }
+  .mode-hint span { font-size: 0.76rem; }
+  .forecast { max-width: calc(100vw - 16px); }
+  .tooltip { max-width: min(22rem, calc(100vw - 16px)); }
+
+  /* Windows use the whole screen. */
+  .modal-backdrop { padding: 0.4rem; }
+  .modal-head { padding: 0.75rem 0.5rem 0.6rem 0.8rem; margin: 0 0.4rem; gap: 0.55rem; }
+  .modal-head h2, .levelup-modal .modal-head h2 { font-size: 1.25rem; }
+  .modal.iron.unit-sheet .modal-head h2 { font-size: 1.25rem; }
+  .modal-icon > .sym { width: 1.7rem; height: 1.7rem; }
+  .modal-body { padding: 0.7rem 0.8rem 1rem; }
+  .modal.unit-sheet .modal-body { padding: 0.6rem 0.6rem 0.8rem; }
+  .modal-foot, .modal.unit-sheet .modal-foot { padding: 0.55rem 0.4rem 0.7rem; margin: 0 0.4rem; flex-wrap: wrap; }
+  .modal-frame i { width: 1.3rem; height: 1.3rem; top: 0.3rem; left: 0.3rem; }
+  .modal-frame i:nth-child(2), .modal-frame i:nth-child(4) { right: 0.3rem; }
+  .modal-frame i:nth-child(3), .modal-frame i:nth-child(4) { bottom: 0.3rem; }
+  .modal-frame i::after { display: none; }
+  /* The tech tree scrolls sideways in its frame and with the window's body up and down. */
+  .tech-scroll { max-height: none; }
+  .menu-list { padding: 0.3rem 0.6rem 0.4rem; }
+
+  .end-content { padding: 1rem 0.6rem; }
+  .end-title { font-size: min(6.5rem, 15vw); }
+  .end-table { display: block; min-width: 0; max-width: 100%; overflow-x: auto; }
+  .end-actions { flex-wrap: wrap; justify-content: center; }
+}
+
+/* ───────────────────────────── 3a. phone, portrait ───────────────────────────── */
+@media (max-width: 760px) {
+  :root { --topbar-h: 5.9rem; }
+  /* The bottom controls cover this share of the map view: the camera may bring the map's last rows above them. */
+  #scene { --map-footroom: 0.22; }
+
+  /* Two rows: round and the window buttons, then the resources. */
+  .topbar { flex-wrap: wrap; align-content: center; gap: 0.3rem 0.4rem; padding: 0.3rem 0.4rem; }
+  .round-banner { order: 1; margin: 0; }
+  .top-buttons { order: 2; margin-left: auto; gap: 0.35rem; }
+  .res-list { order: 3; flex: 1 0 100%; justify-content: space-between; }
+  /* Eight chips across a phone: amounts without their caps (a tap on a chip shows the full breakdown). */
+  .res-chip { padding: 0.1rem 0.15rem; }
+  .res-amount small { display: none; }
+
+  /* Everything else stacks: unit and tile panels under the top bar; then, from the bottom up, End
+     Turn beside the minimap, the command bar, the chronicle line and the targeting hint. The map
+     shows (and takes touches) in between. */
+  .hud { display: flex; flex-direction: column; gap: 0.3rem; padding: calc(var(--topbar-h) + 0.3rem) 0.3rem 0.3rem; }
+  .hud::before { content: ''; order: 4; flex: 1 1 0; min-height: 0; }
+  .hud-left, .hud-right { position: static; width: auto; max-height: none; flex: 0 1 auto; min-height: 0; }
+  .unit-panel, .tile-panel { animation: none; }
+  .tile-panel { max-height: 42vh; }
+  .mode-hint, .ai-indicator { position: static; transform: none; order: 5; align-self: center; max-width: 100%; animation: none; }
+  .event-log { position: static; width: auto; order: 6; }
+  .command-bar-wrap { position: static; order: 7; }
+  .hud-br { position: static; order: 8; width: auto; flex-direction: row; align-items: flex-end; }
+  .minimap { order: -1; flex: none; width: 9.2rem; }
+  .endturn-box { flex: 1; min-width: 0; }
+  .hud:has(.command-bar) .notice-banner, .notice-banner { bottom: 13rem; min-width: 0; width: max-content; max-width: calc(100vw - 1rem); }
+  .toasts { left: 0.5rem; right: 0.5rem; transform: none; top: calc(var(--topbar-h) + 0.5rem); }
+  .tb-title { font-size: min(4rem, 14vw); }
+  .tb-ornament { width: min(26rem, 80vw); }
+
+  /* Title and loading. */
+  .logo-text { font-size: min(5.4rem, 12.5vw); }
+  .logo.small .logo-text { font-size: min(3rem, 10vw); }
+  .logo-ornament span { width: 4.5rem; }
+  .logo-tag { font-size: 0.8rem; letter-spacing: 0.25em; }
+  .title-menu { width: min(19rem, 86vw); }
+  .loading-bar, .loading-label { width: min(30rem, 86vw); }
+
+  /* Window contents in one column. */
+  .faction-cards { grid-template-columns: 1fr; gap: 0.55rem; }
+  .faction-card { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); column-gap: 0.7rem; row-gap: 0.2rem; text-align: left; padding: 0 0.6rem 0 0; align-items: start; }
+  .faction-card > :not(.fcard-banner) { grid-column: 2; }
+  .faction-card > :nth-child(2) { margin-top: 0.5rem; }
+  .faction-card > :last-child { margin-bottom: 0.55rem; }
+  .fcard-banner { grid-column: 1; grid-row: 1 / span 6; align-self: stretch; margin: 0; height: auto; min-height: 5.5rem; border-bottom: 0; border-right: 2px solid var(--fa); }
+  .fcard-banner .icon { width: 3.8rem !important; height: 3.8rem !important; }
+  .fcard-flavor { min-height: 0; font-size: 0.82rem; }
+  .fcard-perks { justify-content: flex-start; }
+  .ng-options { grid-template-columns: 1fr; }
+  .ng-opt { grid-template-columns: 5.4rem minmax(0, 1fr); }
+  .segmented { flex-wrap: wrap; }
+  .seed-input { width: 7.5rem; }
+  .lu-options { grid-template-columns: 1fr; }
+  .lu-card { min-height: 0; }
+  .help-layout { grid-template-columns: minmax(0, 1fr); }
+  .help-topics { flex-direction: row; overflow-x: auto; padding-bottom: 0.3rem; }
+  .help-topic { flex: none; }
+  .help-controls { grid-column: auto; }
+  .forge-layout, .equip-layout { grid-template-columns: minmax(0, 1fr); }
+  .stockpile { position: static; }
+  .spell-grid, .preset-grid { grid-template-columns: minmax(0, 1fr); }
+  .set-row { gap: 0.6rem; }
+  .ui-root input[type='range'] { width: 7.5rem; }
+}
+
+/* ───────────────────────────── 3b. phone, landscape ───────────────────────────── */
+@media (max-height: 520px) and (min-width: 761px) {
+  :root { --topbar-h: 3.3rem; }
+  .topbar { gap: 0.4rem; padding: 0 0.4rem; }
+  .top-buttons { gap: 0.3rem; }
+  .hud-left { top: calc(var(--topbar-h) + 0.3rem); left: 0.3rem; width: 17rem; max-height: calc(var(--vh) - var(--topbar-h) - 6rem); }
+  .hud-right { top: calc(var(--topbar-h) + 0.3rem); right: 0.3rem; width: 16.5rem; max-height: calc(var(--vh) - var(--topbar-h) - 7rem); }
+  .hud-br { right: 0.3rem; bottom: 0.3rem; width: 16.5rem; flex-direction: row; align-items: flex-end; }
+  .minimap { order: -1; flex: none; width: 6.6rem; }
+  .endturn-box { flex: 1; min-width: 0; }
+  .event-log { left: 0.3rem; bottom: 0.3rem; width: 13rem; }
+  .command-bar-wrap { left: 13.6rem; right: 17.1rem; bottom: 0.3rem; }
+  .mode-hint, .ai-indicator { top: calc(var(--topbar-h) + 0.4rem); max-width: calc(100vw - 35rem); }
+  .toasts { top: calc(var(--topbar-h) + 3.6rem); }
+  .turn-banner { top: 42%; }
+  .tb-title { font-size: 3rem; }
+
+  .logo-text { font-size: 3.2rem; }
+  .title-center { gap: 1rem; margin-top: 0; }
+  .touch-input .title-btn, .title-btn { padding: 0.55rem 1rem; }
+  .title-foot { display: none; }
+  .fcard-banner { height: 4.6rem; }
+  .fcard-banner .icon { width: 3.4rem !important; height: 3.4rem !important; }
+  .lu-card { min-height: 0; padding-bottom: 0.7rem; }
+}
+
+/* ───────────────────────────── unit sheet on a phone ───────────────────────────── */
+@media (max-width: 760px) {
+  /* Hero band: portrait beside the bars and facts; condition and place under them. Then one column of cards. */
+  .us-hero { grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem 0.8rem; padding: 0.6rem; }
+  .us-portrait-wrap { width: 5.2rem; height: 6.5rem; }
+  .us-vital { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  .us-condition { grid-column: 1 / -1; padding-left: 0; border-left: 0; padding-top: 0.5rem; border-top: 1px solid var(--us-line); }
+  .us-cols { grid-template-columns: minmax(0, 1fr); }
+  .us-foot { flex-wrap: wrap; row-gap: 0.4rem; }
+  /* Experience: kind, this level and lifetime on one line; where it comes from and what it favours under it. */
+  .us-xp-head { display: none; }
+  .us-xp-row { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0.3rem 0.6rem; }
+  .us-xp-src, .us-xp-fav { grid-column: 1 / -1; }
+}
+@media (max-height: 520px) and (min-width: 761px) {
+  .us-hero { grid-template-columns: auto minmax(0, 1fr) 16rem; }
+}

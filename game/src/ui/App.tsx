@@ -29,6 +29,7 @@ import { LoadingScreen, NewGameModal, TitleScreen, useImage } from './screens/Sc
 import { hideTip, TooltipLayer } from './tooltip';
 import { assetUrl, cls, viewerOf } from './util';
 import './styles.css';
+import './mobile.css';
 
 /** Modals that need a running game. */
 const GAME_MODALS = new Set<ModalId>(['research', 'spellbook', 'forge', 'recruit', 'levelup', 'equip', 'build', 'end', 'unitsheet', 'empower', 'promote', 'customize']);

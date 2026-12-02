@@ -14,6 +14,7 @@ import { mainAttackKind } from '../../sim/units';
 import { skillRange } from '../../sim/skills';
 import { needsResearchChoice } from '../../sim/research';
 import { unitsAtWork, unitsAwaitingOrders } from '../../game/duty';
+import { isTouchInput, tapWord } from '../../game/touch';
 import { Kbd } from '../common';
 import { useUi } from '../ctx';
 import { Emblem, Icon, KindIcon, Sym } from '../icons';
@@ -44,8 +45,15 @@ function usePointer(active: boolean) {
   return pointer;
 }
 export function installPointerTracking(): () => void {
-  if (pointerListeners++ === 0) window.addEventListener('pointermove', onPointer, { passive: true, capture: true });
-  return () => { if (--pointerListeners === 0) window.removeEventListener('pointermove', onPointer, { capture: true }); };
+  if (pointerListeners++ === 0) {
+    window.addEventListener('pointermove', onPointer, { passive: true, capture: true });
+    window.addEventListener('pointerdown', onPointer, { passive: true, capture: true });   // a tap never moves
+  }
+  return () => {
+    if (--pointerListeners > 0) return;
+    window.removeEventListener('pointermove', onPointer, { capture: true });
+    window.removeEventListener('pointerdown', onPointer, { capture: true });
+  };
 }
 
 /** Place a floating box near the cursor, flipped to stay on screen. */
@@ -57,8 +65,16 @@ function useCursorBox(active: boolean, offset = 18) {
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight;
     let x = p.x + offset, y = p.y + offset;
-    if (x + w > window.innerWidth - 8) x = p.x - offset - w;
-    if (y + h > window.innerHeight - 8) y = p.y - offset - h;
+    if (isTouchInput()) {
+      // Above the tapped point, clear of the finger (below it when there is no room).
+      x = Math.min(window.innerWidth - 8 - w, p.x - w / 2);
+      y = p.y - h - 44;
+      const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+      if (y < top + 4) y = p.y + 44;
+    } else {
+      if (x + w > window.innerWidth - 8) x = p.x - offset - w;
+      if (y + h > window.innerHeight - 8) y = p.y - offset - h;
+    }
     el.style.transform = `translate(${Math.round(Math.max(8, x))}px, ${Math.round(Math.max(8, y))}px)`;
     el.style.opacity = '1';
   });
@@ -377,7 +393,7 @@ export function ModeHint() {
     return (
       <div class="mode-hint mode-hint-attack panel">
         <span class="mh-sym"><Sym name={kind} /></span>
-        <div><b>Attack</b><span>Choose a target for {u?.name ?? 'the unit'} · Shift+click: other attack · right-click to cancel</span></div>
+        <div><b>Attack</b><span>{isTouchInput() ? `Tap a marked enemy of ${u?.name ?? 'the unit'}` : `Choose a target for ${u?.name ?? 'the unit'} · Shift+click: other attack · right-click to cancel`}</span></div>
         <button type="button" class="btn btn-small" onClick={() => store.cancelMode()}>Cancel <Kbd k="Esc" /></button>
       </div>
     );
@@ -388,13 +404,14 @@ export function ModeHint() {
     const sp = SPELLS[m.spell];
     icon = sp.icon; name = sp.name;
     text = sp.target === 'ally' ? 'Choose an allied unit' : sp.target === 'empty' ? 'Choose an empty hex' : 'Choose a target hex';
-    text += ' within range of a Mage Tower · right-click to cancel';
+    text += ' within range of a Mage Tower';
   } else {
     const sk = ACTIVES[m.skill];
     const u = unitById(s, m.unit);
     icon = sk.icon; name = sk.name;
-    text = (sk.target === 'enemy' ? 'Choose an enemy' : sk.target === 'ally' ? 'Choose an ally' : 'Choose a hex') + ` within ${u ? safe(() => skillRange(u, m.skill), sk.range) : sk.range} of ${u?.name ?? 'the unit'} · right-click to cancel`;
+    text = (sk.target === 'enemy' ? 'Choose an enemy' : sk.target === 'ally' ? 'Choose an ally' : 'Choose a hex') + ` within ${u ? safe(() => skillRange(u, m.skill), sk.range) : sk.range} of ${u?.name ?? 'the unit'}`;
   }
+  if (!isTouchInput()) text += ' · right-click to cancel';
   return (
     <div class="mode-hint panel">
       <Icon k={icon} size={30} />
@@ -512,11 +529,20 @@ export function ForecastTooltip() {
         <ForecastSide u={def} label="Defender" prof={fc.defender} dist={fc.defenderHpDist} dealt={fc.expectedDamageToAttacker}
           killChance={fc.defenderKillChance} maxHp={maxOf(fc.defenderHpDist, def)} spent={fc.defenderSpent} />
       </div>
-      <div class="fc-foot t-dim">
-        {!alt ? 'Click to attack · right-click to cancel'
-          : alt.active ? <>Click: {shownName} · release <Kbd k="Shift" /> for {alt.name} · right-click to cancel</>
-            : <>Click to attack · <Kbd k="Shift" />+click: {alt.name} · right-click to cancel</>}
-      </div>
+      {isTouchInput() ? (
+        <div class="fc-foot fc-foot-touch t-dim">
+          <span>Tap the target again to attack{alt ? ` with ${shownName}` : ''}</span>
+          {alt && store.setShift && (
+            <button type="button" class="btn btn-small fc-alt" onClick={() => store.setShift!(!alt.active)}>Use {alt.name}</button>
+          )}
+        </div>
+      ) : (
+        <div class="fc-foot t-dim">
+          {!alt ? 'Click to attack · right-click to cancel'
+            : alt.active ? <>Click: {shownName} · release <Kbd k="Shift" /> for {alt.name} · right-click to cancel</>
+              : <>Click to attack · <Kbd k="Shift" />+click: {alt.name} · right-click to cancel</>}
+        </div>
+      )}
     </div>
   );
 }
@@ -574,7 +600,9 @@ export function EffectPreviewTooltip() {
         </>
       )}
       <div class="fc-foot t-dim">
-        {ui.effectError ? 'Right-click to cancel' : own.length ? 'Click twice to go ahead · right-click to cancel' : `Click to ${m.kind === 'cast' ? 'cast' : 'use'} · right-click to cancel`}
+        {isTouchInput()
+          ? (ui.effectError ? 'Tap another hex, or Cancel' : own.length ? 'Tap the hex again, twice, to go ahead' : `Tap the hex again to ${m.kind === 'cast' ? 'cast' : 'use'}`)
+          : ui.effectError ? 'Right-click to cancel' : own.length ? 'Click twice to go ahead · right-click to cancel' : `Click to ${m.kind === 'cast' ? 'cast' : 'use'} · right-click to cancel`}
       </div>
     </div>
   );
@@ -631,6 +659,7 @@ function hoverInfo(store: GameStore, s: GameState, ui: GameStore['ui']): { title
     if (reach) {
       lines.push({ k: 'Moves left', v: `${fmt(reach.mpLeft)}` });
       if (reach.zocStop) lines.push({ k: 'Zone of control', v: 'stops here', tone: 't-warn' });
+      if (isTouchInput()) lines.push({ k: 'Tap again', v: 'move here', tone: 't-gold' });
     } else if (ui.hoverToward && 'turns' in ui.hoverToward && ui.hoverToward.wait) {
       // Not blocked: the first step costs more than the MP left this turn.
       const n = ui.hoverToward.turns - 1;
@@ -638,7 +667,7 @@ function hoverInfo(store: GameStore, s: GameState, ui: GameStore['ui']): { title
       lines.push({ k: 'Reachable', v: n <= 1 ? 'next turn' : `in ${n} turns`, tone: 't-dim' });
     } else if (ui.hoverToward && 'turns' in ui.hoverToward) {
       lines.push({ k: 'Out of reach', v: `${ui.hoverToward.turns} turns away`, tone: 't-dim' });
-      lines.push({ k: 'Click', v: 'head there', tone: 't-gold' });
+      lines.push({ k: isTouchInput() ? 'Tap again' : tapWord(), v: 'head there', tone: 't-gold' });
     } else if (ui.hoverToward && 'error' in ui.hoverToward) {
       lines.push({ k: 'Out of reach', v: ui.hoverToward.error, tone: 't-dim' });
     } else lines.push({ k: 'Out of reach', v: Number.isFinite(tdef.moveCost) ? 'this turn' : 'impassable', tone: 't-dim' });

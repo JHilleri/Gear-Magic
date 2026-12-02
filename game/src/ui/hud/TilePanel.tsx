@@ -21,6 +21,7 @@ import { fmtMult, INT_DRIVEN, resourceList, workYield } from '../sheet';
 import { useUi } from '../ctx';
 import { Emblem, Icon, Sym } from '../icons';
 import { tip } from '../tooltip';
+import { PanelTools, useFold } from './compact';
 import {
   buildingAtHex, cls, fmt, hexExplored, hexLabel, hexVisible, isComplete, isMyTurn, safe, tileAt, unitAtHex, viewerOf, XP_NAMES,
 } from '../util';
@@ -235,7 +236,9 @@ export function TilePanel() {
   const { store } = useUi();
   const s = store.state!;
   const h: Hex | null = store.ui.selectedHex;
+  const [isFolded, toggleFold] = useFold('tile');
   if (!h) return null;
+  const tools = <PanelTools folded={isFolded} onFold={toggleFold} onClose={() => store.selectHex(null)} what="this hex" />;
   const t = tileAt(s, h);
   if (!t) return null;
   const viewer = viewerOf(s);
@@ -245,7 +248,7 @@ export function TilePanel() {
   if (!explored) {
     return (
       <div class="tile-panel panel">
-        <div class="tp-head"><span class="terrain-swatch unexplored" /><div><div class="tp-title">Unexplored</div><div class="tp-sub">Hex {hexLabel(h)}</div></div></div>
+        <div class="tp-head"><span class="terrain-swatch unexplored" /><div><div class="tp-title">Unexplored</div><div class="tp-sub">Hex {hexLabel(h)}</div></div>{tools}</div>
         <div class="tp-desc t-dim">Send a unit to scout this land.</div>
       </div>
     );
@@ -263,13 +266,14 @@ export function TilePanel() {
   const impassable = !Number.isFinite(tdef.moveCost);
 
   return (
-    <div class="tile-panel panel">
+    <div class={cls('tile-panel panel', isFolded && 'folded')}>
       <div class="tp-head">
         <span class="terrain-swatch" style={{ background: tdef.color }} />
         <div>
           <div class="tp-title">{tdef.name}</div>
           <div class="tp-sub">Hex {hexLabel(h)}{!visible ? ' · fogged' : ''}</div>
         </div>
+        {tools}
       </div>
       <div class="tp-grid">
         <div class="tp-stat" {...tip('Chance for attacks against a unit here to miss (before shields, mounts and magic).')}>

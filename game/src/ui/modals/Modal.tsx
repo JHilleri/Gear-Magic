@@ -20,7 +20,11 @@ export function Modal({ title, sub, icon, onClose, children, footer, size = 'md'
             <h2>{title}</h2>
             {sub && <div class="modal-sub">{sub}</div>}
           </div>
-          {closable && onClose && <button type="button" class="modal-close" onClick={onClose} aria-label="Close">×</button>}
+          {closable && onClose && (
+            <button type="button" class="modal-close" onClick={onClose} aria-label="Close">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </button>
+          )}
         </div>
         <div class="modal-body">{children}</div>
         {footer && <div class="modal-foot">{footer}</div>}

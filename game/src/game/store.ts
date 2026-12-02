@@ -167,6 +167,8 @@ export interface GameStore {
    */
   attackableTargets?(unit: UnitId): UnitId[];
   cancelMode(): void;
+  /** Use the other attack kind against the previewed target (Shift held; a switch on touch screens). */
+  setShift?(down: boolean): void;
 
   // UI chrome
   openModal(m: ModalId, opts?: { site?: BuildingInstanceId; unit?: UnitId }): void;

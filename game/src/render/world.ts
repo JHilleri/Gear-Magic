@@ -176,6 +176,11 @@ export function createWorldRenderer(canvas: HTMLCanvasElement): WorldRenderer {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     post?.setSize(w, h, pixelRatio());
+    // A HUD that covers the bottom of the view (the phone layout) declares its share of the screen
+    // in CSS (--map-footroom on the canvas), so the map's last rows can be scrolled out from under it.
+    let foot = 0;
+    try { foot = parseFloat(getComputedStyle(canvas).getPropertyValue('--map-footroom')) || 0; } catch { foot = 0; }
+    rts.setFootroom(foot);
   };
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   ro?.observe(canvas);

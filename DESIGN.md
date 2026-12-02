@@ -957,6 +957,20 @@ its vision). Layers:
   (pressed again: cancel), U upgrade the building it stands on, L its level-up choice. Giving an
   order moves the selection on to the next unit awaiting orders, as Skip does; an order that ends
   by itself (healed, an enemy near, attacked) toasts and puts the unit back on Tab.
+* **Touch** (phones, tablets; `game/touch.ts`, `render/camera.ts`, `ui/mobile.css`): one finger drags the
+  map (with a short glide), two fingers pinch to zoom, pan and — past a 17° dead zone — twist to
+  rotate, all around the ground point between them; the page itself never zooms. A finger has no
+  hover, so a tap on a hex that would act (move, head out, attack, cast, use a skill) first shows
+  what hovering shows (path, combat forecast, blast preview) and a second tap on the same hex
+  carries it out; selecting and inspecting take one tap. Holding a finger on the map is the
+  right-click (cancel, deselect), as is the × on the unit panel; the forecast offers the other
+  attack kind with a button where there is no Shift. Tooltips: a tap on a label, a number or a
+  greyed-out button shows its tooltip, holding a working button shows its tooltip instead of
+  pressing it. Below 760 px wide (portrait) the HUD stacks: a two-row top bar, the unit and tile
+  panels folded to a header (an arrow unfolds them), and at the bottom the chronicle's last line,
+  the command bar as one sideways-scrolling row, the minimap and End Turn; the camera may bring the
+  map's last rows up from under that stack. Below 520 px tall (landscape) the desktop arrangement
+  is kept, shrunk the same way. Windows fill the screen and never exceed its visible height.
 * **Enemy turns**: the HUD (round, faction, "Your Turn" banner) follows the playback, including a
   "The Wilds" phase for the neutral monsters; unit panel HP / XP, chronicle lines, warning toasts and
   the end of the war (Victory / Defeat in the HUD, results) are revealed when the animation shows

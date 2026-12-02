@@ -1,5 +1,5 @@
 // Bottom-right minimap: terrain, fog, territory, buildings, units and (when the store exposes
-// it) the camera footprint. Click or drag to move the camera.
+// it) the camera footprint. Click, tap or drag to move the camera.
 import { useEffect, useRef } from 'preact/hooks';
 import type { Building, FactionId, GameState, Hex } from '../../core/types';
 import type { GameStore } from '../../game/store';

@@ -22,6 +22,7 @@ import { HEAL_ORDER_ALERT } from '../../sim/orders';
 import { armoryNames, XP_SOURCES } from '../sheet';
 import { Kbd } from '../common';
 import { useUi } from '../ctx';
+import { isTouchInput } from '../../game/touch';
 import { Icon } from '../icons';
 import { cls, fmt, XP_CATS, XP_NAMES } from '../util';
 import { Modal } from './Modal';
@@ -46,6 +47,21 @@ const CONTROLS: [string[], string][] = [
   [['Ctrl+S'], 'Save game (manual slot; autosaves are kept apart)'],
   [['H', 'F1'], 'This help · debug overlay'],
   [['Esc'], 'Close a window · game menu'],
+];
+
+/** The same on a touch screen: gestures on the map, buttons for the rest. */
+const TOUCH_CONTROLS: [string, string][] = [
+  ['Tap', 'Select a unit or a hex'],
+  ['Tap, tap again', 'With a unit selected: the first tap on a hex or an enemy shows the path or the combat forecast, the second tap on the same spot moves or attacks. Spells and skills work the same way'],
+  ['Hold on the map', 'Cancel the current action / deselect (or the × on the unit panel)'],
+  ['Drag', 'Pan the camera · tap or drag on the minimap to jump'],
+  ['Pinch', 'Zoom in and out'],
+  ['Twist two fingers', 'Rotate the camera'],
+  ['Hold a button', 'Show what it does without pressing it · tap a number, an icon or a greyed-out button to see its details'],
+  ['Portrait', 'Tap the portrait on the unit panel for the full unit sheet; the arrow beside it unfolds equipment, attacks and skills'],
+  ['Command bar', 'Attack, skills, orders (rest, sentry, skip), build, equip and level up for the selected unit; swipe it sideways when it is longer than the screen'],
+  ['Top bar', 'Research, spellbook, forge & stockpile, this manual and the game menu (save, settings)'],
+  ['End Turn', 'Ends your turn · during an enemy turn it fast-forwards'],
 ];
 
 // Figures below come from the data tables (or name the sim constant they mirror) so the manual
@@ -111,7 +127,7 @@ const TOPICS: { id: string; title: string; icon: string; body: ComponentChildren
       'Chance to hit = 100% minus the defender\'s terrain defense (forest 50%, hills 50%, swamp 20%), plus building and shield bonuses. Magic always hits 70% of the time.',
       'Protection has two parts. Block takes a flat amount off every strike that hits (plate 3, a shield 2), then Armor takes a share of what is left (plate 25%): many light blows break on heavy armor, heavy blows still bite. Magic ignores block. Spells and Firebolt pierce both and always deal their listed damage.',
       `Flanking: a melee strike at an enemy with one of your units on the hex directly opposite deals ${Math.round((FLANK_MULT - 1) * 100)}% more and ignores its block. Two cheap fighters on either side of a knight can bring it down; careless attackers can be flanked the same way.`,
-      'Hover an enemy with a unit selected to see the exact forecast before you commit. Entering a hex next to an enemy ends movement (zone of control).',
+      'Hover an enemy with a unit selected (on a touch screen: tap it once) to see the exact forecast before you commit. Entering a hex next to an enemy ends movement (zone of control).',
     ],
   },
   {
@@ -167,14 +183,18 @@ export function HelpModal() {
         </div>
         <div class="help-controls">
           <h3>Controls</h3>
-          <table>
+          <table class={cls(isTouchInput() && 'touch-controls')}>
             <tbody>
-              {CONTROLS.map(([keys, what]) => (
-                <tr key={what}>
-                  <td class="keys">{keys.map((k) => <Kbd key={k} k={k} />)}</td>
-                  <td>{what}</td>
-                </tr>
-              ))}
+              {isTouchInput()
+                ? TOUCH_CONTROLS.map(([how, what]) => (
+                  <tr key={how}><td class="keys"><b>{how}</b></td><td>{what}</td></tr>
+                ))
+                : CONTROLS.map(([keys, what]) => (
+                  <tr key={what}>
+                    <td class="keys">{keys.map((k) => <Kbd key={k} k={k} />)}</td>
+                    <td>{what}</td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>

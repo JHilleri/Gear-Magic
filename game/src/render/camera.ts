@@ -1,6 +1,8 @@
 // RTS camera: WASD/arrow pan (keyState filled by the controller), edge pan (optional),
 // middle- or right-drag "grab" pan, wheel zoom toward the cursor with pitch that tilts toward
 // the horizon when close, smooth Q/E rotation, focus easing, inertia, map clamping and shake.
+// Touch: one finger drags the map (with a short glide on release), two fingers pinch to zoom, pan
+// and twist to rotate, all around the ground point between them.
 // The clamp follows the zoom: the target is kept where the view's ground footprint (edge
 // midpoints) stays within the map plus a small slack, so panning never fills the screen with void;
 // on an axis where the view is wider than the map, the map is centred instead. The far (screen-top)
@@ -17,6 +19,37 @@ const RAY_CAP = 40;
 /** PointerEvent.buttons bit of each PointerEvent.button the camera drags with (middle, right). */
 const BUTTON_BIT: Record<number, number> = { 0: 1, 1: 4, 2: 2 };
 const DRAG_THRESHOLD = 5;   // px before a right-button press counts as a drag (keeps RMB-click = cancel)
+/** A finger wobbles more than a mouse: px before a touch counts as a drag rather than a tap. */
+export const TOUCH_DRAG_THRESHOLD = 10;
+/** Two fingers must turn this far (rad) before the view rotates, so a plain pinch never does. */
+const TWIST_DEADZONE = 0.3;
+/** Drag samples older than this (ms) do not count toward the glide after a finger lifts. */
+const FLING_WINDOW = 110;
+
+/** Smallest signed difference a − b between two angles. */
+export function angleDelta(a: number, b: number): number {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  else if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/**
+ * Glide velocity (world units / s) for a drag that ended at `now` (ms), from its recent target
+ * positions: none when the finger rested before lifting or there is too little to go on.
+ */
+export function flingVelocity(samples: readonly { t: number; x: number; z: number }[], now: number, max: number): { x: number; z: number } {
+  const last = samples[samples.length - 1];
+  if (!last || now - last.t > 60) return { x: 0, z: 0 };
+  const first = samples.find((p) => last.t - p.t <= FLING_WINDOW);
+  if (!first || first === last) return { x: 0, z: 0 };
+  const dt = (last.t - first.t) / 1000;
+  if (dt < 0.012) return { x: 0, z: 0 };
+  let x = (last.x - first.x) / dt, z = (last.z - first.z) / dt;
+  const sp = Math.hypot(x, z);
+  if (sp > max) { x *= max / sp; z *= max / sp; }
+  return { x, z };
+}
 
 export interface CameraControllerOpts {
   camera: THREE.PerspectiveCamera;
@@ -43,13 +76,21 @@ export class RtsCamera {
   private slack = 2.5;
   /** Share of the screen height that may show ground past the map at the far (top) edge. */
   private headroom = 0;
+  /** The same at the near (bottom) edge: room for a HUD that covers the bottom of the view (phones). */
+  private footroom = 0;
   private focusAnim: { from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; distFrom: number; distTo: number } | null = null;
   private shakeAmt = 0;
   private shakeT = 0;
   private zoomAnchor: { x: number; z: number } | null = null;
 
   // pointer drag state
-  private drag: { id: number; button: number; sx: number; sy: number; active: boolean; grab: THREE.Vector3 } | null = null;
+  private drag: { id: number; button: number; sx: number; sy: number; active: boolean; grab: THREE.Vector3; touch?: boolean } | null = null;
+  /** Fingers on the map (client px), by pointer id, in the order they landed. */
+  private touches = new Map<number, { x: number; y: number }>();
+  /** Two-finger gesture: the fingers' spread and angle, the camera and the ground point between them when it began. */
+  private pinch: { a: number; b: number; spread: number; angle: number; dist: number; yaw: number; anchor: THREE.Vector3 | null; twisting: boolean } | null = null;
+  /** Recent target positions of a one-finger drag (for the glide on release). */
+  private flingSamples: { t: number; x: number; z: number }[] = [];
   private mouse = { x: 0, y: 0, inside: false };
   /** Enable panning when the cursor touches a screen edge. */
   edgePan = false;
@@ -66,11 +107,12 @@ export class RtsCamera {
     this.listen(this.canvas, 'pointerdown', this.onPointerDown as EventListener);
     this.listen(window, 'pointermove', this.onPointerMove as EventListener);
     this.listen(window, 'pointerup', this.onPointerUp as EventListener, true);
+    this.listen(window, 'pointercancel', this.onPointerCancel as EventListener, true);
     this.listen(this.canvas, 'wheel', this.onWheel as EventListener, { passive: false });
     this.listen(this.canvas, 'contextmenu', this.onContextMenu as EventListener, true);
     // Edge pan tracks the pointer at window level so HUD bars along the edges don't block it.
     this.listen(document, 'mouseout', ((e: MouseEvent) => { if (e.relatedTarget === null) this.mouse.inside = false; }) as EventListener);
-    this.listen(window, 'blur', (() => { this.dropDrag(); this.dragging = false; this.vel.set(0, 0); this.mouse.inside = false; }) as EventListener);
+    this.listen(window, 'blur', (() => { this.dropDrag(); this.touches.clear(); this.pinch = null; this.dragging = false; this.vel.set(0, 0); this.mouse.inside = false; }) as EventListener);
     // A press anywhere but the map ends any drag whose release was never seen (released outside
     // the window, a lost pointerup), so it cannot capture the next HUD click onto the canvas.
     this.listen(window, 'pointerdown', ((e: PointerEvent) => { if (e.target !== this.canvas && this.drag) { this.dropDrag(); this.dragging = false; } }) as EventListener, true);
@@ -92,6 +134,17 @@ export class RtsCamera {
   setHeightFn(fn: (x: number, z: number) => number): void { this.heightAt = fn; }
 
   /**
+   * Share of the screen height (0–0.45) at the bottom that a HUD covers: the map's near edge may
+   * come up that far, so its last rows can be brought out from under it.
+   */
+  setFootroom(share: number): void {
+    const f = THREE.MathUtils.clamp(Number.isFinite(share) ? share : 0, 0, 0.45);
+    if (f === this.footroom) return;
+    this.footroom = f;
+    this.clampTarget();
+  }
+
+  /**
    * `r`: the map rectangle; `slack`: world units of off-map ground the view may show at an edge;
    * `headroom`: share of the screen height (0–0.45) the map's far edge may come down from the top
    * of the screen, so the tall things on the last row are not cut off.
@@ -109,7 +162,7 @@ export class RtsCamera {
    * matrices), so it can be evaluated for a zoom the camera has not reached yet. `top` is the NDC
    * height of the "top" sample (1 = the screen edge; lower = a line that far below it).
    */
-  viewOffsets(dist = this.dist, yaw = this.yaw, top = 1): { oxMin: number; oxMax: number; ozMin: number; ozMax: number } {
+  viewOffsets(dist = this.dist, yaw = this.yaw, top = 1, bottom = -1): { oxMin: number; oxMax: number; ozMin: number; ozMax: number } {
     const p = this.pitch(dist);
     const cp = Math.cos(p), sp = Math.sin(p);
     const Z = new THREE.Vector3(Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp); // camera backward
@@ -120,7 +173,7 @@ export class RtsCamera {
     const h = sp * dist;
     const r = { oxMin: Infinity, oxMax: -Infinity, ozMin: Infinity, ozMax: -Infinity };
     const w = new THREE.Vector3();
-    for (const [sx, sy] of [[0, top], [0, -1], [-1, 0], [1, 0]]) {
+    for (const [sx, sy] of [[0, top], [0, bottom], [-1, 0], [1, 0]]) {
       w.copy(X).multiplyScalar(sx * tanH * aspect).addScaledVector(Y, sy * tanH).sub(Z);
       let ox: number, oz: number;
       const camX = Z.x * dist, camZ = Z.z * dist; // camera relative to the target
@@ -141,7 +194,7 @@ export class RtsCamera {
 
   /** Target clamp rectangle for a zoom level (see the header). */
   effectiveBounds(dist = this.dist, yaw = this.yaw): WorldRect {
-    const b = this.bounds, o = this.viewOffsets(dist, yaw, 1 - 2 * this.headroom), k = this.slack;
+    const b = this.bounds, o = this.viewOffsets(dist, yaw, 1 - 2 * this.headroom, -1 + 2 * this.footroom), k = this.slack;
     let minX = b.minX - k - o.oxMin, maxX = b.maxX + k - o.oxMax;
     let minZ = b.minZ - k - o.ozMin, maxZ = b.maxZ + k - o.ozMax;
     if (minX > maxX) minX = maxX = (minX + maxX) / 2;
@@ -330,7 +383,122 @@ export class RtsCamera {
     return this.ray.ray.intersectPlane(plane, out) !== null;
   }
 
+  // ── touch ──
+
+  /** The gesture is over: clicks stay ignored until this event has been dispatched. */
+  private endGesture(): void {
+    this.dragging = true;
+    setTimeout(() => { if (!this.drag?.active && !this.pinch) this.dragging = false; }, 0);
+  }
+
+  private onTouchDown(e: PointerEvent): void {
+    this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A finger down stops a glide in its tracks; a camera move in progress (a unit being followed,
+    // a jump to a selection) only ends once the finger drags or a second one lands: a tap leaves it be.
+    this.vel.set(0, 0);
+    this.flingSamples.length = 0;
+    if (this.touches.size === 1) {
+      const grab = new THREE.Vector3();
+      this.camera.updateMatrixWorld();
+      this.drag = this.groundUnder(e.clientX, e.clientY, this.target.y, grab)
+        ? { id: e.pointerId, button: 0, sx: e.clientX, sy: e.clientY, active: false, grab, touch: true } : null;
+    } else if (this.touches.size === 2) {
+      this.drag = null;
+      this.startPinch();
+    }
+  }
+
+  private startPinch(): void {
+    const [[a, pa], [b, pb]] = [...this.touches];
+    this.focusAnim = null;
+    this.zoomAnchor = null;
+    this.dist = this.distGoal;   // no zoom easing under the fingers
+    this.yaw = this.yawGoal;
+    this.apply(0);
+    const anchor = new THREE.Vector3();
+    const hit = this.groundUnder((pa.x + pb.x) / 2, (pa.y + pb.y) / 2, this.target.y, anchor);
+    this.pinch = {
+      a, b, spread: Math.max(1, Math.hypot(pb.x - pa.x, pb.y - pa.y)), angle: Math.atan2(pb.y - pa.y, pb.x - pa.x),
+      dist: this.dist, yaw: this.yaw, anchor: hit ? anchor : null, twisting: false,
+    };
+    this.dragging = true;
+  }
+
+  private movePinch(): void {
+    const p = this.pinch;
+    const pa = p && this.touches.get(p.a), pb = p && this.touches.get(p.b);
+    if (!p || !pa || !pb) return;
+    const spread = Math.max(1, Math.hypot(pb.x - pa.x, pb.y - pa.y));
+    this.dist = this.distGoal = THREE.MathUtils.clamp(p.dist * (p.spread / spread), MIN_DIST, MAX_DIST);
+    const angle = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+    let turn = angleDelta(angle, p.angle);
+    if (!p.twisting && Math.abs(turn) > TWIST_DEADZONE) {
+      // Start turning from here, not with a jump of the dead zone's width.
+      p.twisting = true;
+      p.angle = angle;
+      turn = 0;
+    }
+    // Fingers turning clockwise turn the map clockwise (the camera orbits the other way).
+    if (p.twisting) this.yaw = this.yawGoal = p.yaw + turn;
+    this.apply(0);
+    if (p.anchor) {
+      // Keep the ground point that was between the fingers between them (zoom anchor + two-finger pan).
+      const cur = new THREE.Vector3();
+      if (this.groundUnder((pa.x + pb.x) / 2, (pa.y + pb.y) / 2, p.anchor.y, cur)) {
+        this.target.x += p.anchor.x - cur.x;
+        this.target.z += p.anchor.z - cur.z;
+      }
+    }
+    this.clampTarget();
+    this.apply(0);
+    this.vel.set(0, 0);
+  }
+
+  private onTouchUp(e: PointerEvent, cancelled: boolean): void {
+    if (!this.touches.delete(e.pointerId)) return;
+    const p = this.pinch;
+    if (p) {
+      if (e.pointerId === p.a || e.pointerId === p.b) {
+        this.pinch = null;
+        // The finger still down carries on as a one-finger drag (its release is not a tap).
+        const rest = [...this.touches][0];
+        const grab = new THREE.Vector3();
+        if (rest && this.groundUnder(rest[1].x, rest[1].y, this.target.y, grab)) {
+          this.drag = { id: rest[0], button: 0, sx: rest[1].x, sy: rest[1].y, active: true, grab, touch: true };
+        }
+      }
+      e.stopImmediatePropagation();
+      if (this.touches.size === 0) this.endGesture();
+      return;
+    }
+    const d = this.drag;
+    if (d && d.id === e.pointerId) {
+      this.drag = null;
+      try { this.canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (d.active) {
+        e.stopImmediatePropagation();
+        if (!cancelled) {
+          const v = flingVelocity(this.flingSamples, e.timeStamp, (6 + this.dist * 1.15) * 3);
+          this.vel.set(v.x, v.z);
+        }
+        this.endGesture();
+      } else this.dragging = false;
+      return;
+    }
+    // A finger that was part of a gesture already ended (a third finger, a drag dropped by a HUD press).
+    if (this.dragging) {
+      e.stopImmediatePropagation();
+      if (this.touches.size === 0) this.endGesture();
+    }
+  }
+
+  private onPointerCancel = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') this.onTouchUp(e, true);
+    else if (this.drag && this.drag.id === e.pointerId) { this.dropDrag(); this.dragging = false; }
+  };
+
   private onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') { this.onTouchDown(e); return; }
     if (e.button !== 1 && e.button !== 2) return;
     if (e.button === 1) e.preventDefault();
     const grab = new THREE.Vector3();
@@ -344,6 +512,12 @@ export class RtsCamera {
     this.mouse.x = e.clientX;
     this.mouse.y = e.clientY;
     this.mouse.inside = e.pointerType === 'mouse';
+    const finger = e.pointerType !== 'mouse' ? this.touches.get(e.pointerId) : undefined;
+    if (finger) {
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+      if (this.pinch) { this.movePinch(); return; }
+    }
     const d = this.drag;
     if (!d || e.pointerId !== d.id) return;
     // The dragging button is no longer held: its release was missed. Drop the drag rather than
@@ -353,10 +527,17 @@ export class RtsCamera {
       this.dragging = false;
       return;
     }
-    if (!d.active && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > DRAG_THRESHOLD) {
+    if (!d.active && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > (d.touch ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD)) {
       d.active = true;
       this.dragging = true;
       try { this.canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (d.touch) {
+        this.focusAnim = null;
+        this.zoomAnchor = null;
+        // Grab the ground under the finger now, so the map does not jump by the threshold.
+        this.camera.updateMatrixWorld();
+        this.groundUnder(e.clientX, e.clientY, this.target.y, d.grab);
+      }
     }
     if (!d.active) return;
     // Grab pan: keep the grabbed ground point under the cursor.
@@ -368,9 +549,15 @@ export class RtsCamera {
     this.clampTarget();
     this.apply(0);
     this.vel.set(0, 0);
+    if (d.touch) {
+      const fs = this.flingSamples;
+      fs.push({ t: e.timeStamp, x: this.target.x, z: this.target.z });
+      if (fs.length > 12) fs.shift();
+    }
   };
 
   private onPointerUp = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') { this.onTouchUp(e, false); return; }
     const d = this.drag;
     if (!d || e.pointerId !== d.id) return;
     this.drag = null;

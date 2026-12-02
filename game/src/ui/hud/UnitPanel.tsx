@@ -18,6 +18,7 @@ import { dutyOf, ORDER_DUTY } from '../../game/duty';
 import { useUi } from '../ctx';
 import { Emblem, Icon, KindIcon, Portrait, Sym } from '../icons';
 import { tip } from '../tooltip';
+import { PanelTools, useFold } from './compact';
 import {
   BOUND_HELP, BOUND_PILL, buildingAtHex, cls, displayDamage, fmt, isComplete, isMyTurn, pct, portraitKey, safe, selectedUnitId, STAT_LABELS, STAT_NAMES,
   unitById, unitRole, viewerOf, XP_CATS, XP_NAMES, xpSegments,
@@ -89,6 +90,7 @@ const STAT_HELP: Record<keyof UnitStats, string> = {
 
 export function UnitPanel() {
   const { store } = useUi();
+  const [isFolded, toggleFold] = useFold('unit');
   const s = store.state!;
   const ui = store.ui;
   // While an action animates, the panel shows the unit as the animation does (HP drops as blows land).
@@ -137,9 +139,13 @@ export function UnitPanel() {
   // Own units use their activated skills from the command bar; another house's are shown here (read only).
   const foreignActives = own ? [] : u.actives.filter((a) => ACTIVES[a] && ACTIVES[a].cooldown > 0);
   const openSheet = () => store.openModal('unitsheet', { unit: u.id });
+  // Close: out of any targeting mode, then deselect (what right-clicks do with a mouse).
+  const close = () => {
+    for (let i = 0; i < 3 && (store.ui.mode.kind !== 'idle' || store.ui.selectedHex); i++) store.cancelMode();
+  };
 
   return (
-    <div class="unit-panel panel" style={{ '--fc': fd.color, '--fa': fd.accent } as Record<string, string>}>
+    <div class={cls('unit-panel panel', isFolded && 'folded')} style={{ '--fc': fd.color, '--fa': fd.accent } as Record<string, string>}>
       <div class="up-head">
         <div class="up-portrait-wrap">
           <div class="up-portrait-btn" role="button" tabIndex={0} aria-label={`Details of ${name}`} onClick={openSheet}
@@ -182,6 +188,7 @@ export function UnitPanel() {
             {own && skipped && !duty && <span class="pill pill-dim" {...tip('Skipped this turn (X): left out of Tab and the idle count')}>Waiting</span>}
           </div>
         </div>
+        <PanelTools folded={isFolded} onFold={toggleFold} onClose={close} what={name} />
       </div>
 
       <div class="up-bars">

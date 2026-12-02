@@ -4,8 +4,13 @@
 import type { GameController } from './controller';
 import { CAMERA_CODES, cameraKeyNames, edgePanKeys, isClickGesture, isTypingTarget, keyToCommand } from './interaction';
 import { playSfx } from '../audio/sfx';
+import { installTouchTracking } from './touch';
 
 const DRAG_THRESHOLD = 6;
+/** A finger wobbles more than a mouse (same value as the camera's touch drag threshold, render/camera.ts). */
+const TOUCH_DRAG_THRESHOLD = 10;
+/** A finger held still on the map this long (ms) is a right-click: cancel, deselect. */
+const LONG_PRESS_MS = 550;
 /** How often (ms) the hover hex is re-picked when the camera moved under a still pointer. */
 const CAMERA_POLL_MS = 100;
 
@@ -51,6 +56,9 @@ export function attachInput(canvas: HTMLCanvasElement, ctl: GameController): () 
   let lastPointer: { x: number; y: number; map: boolean } | null = null;
   let camSig = '';
   let lastHoverButton: Element | null = null;
+  let longPress = 0;
+  const clearLongPress = () => { window.clearTimeout(longPress); longPress = 0; };
+  installTouchTracking();
 
   const inGame = () => ctl.ui.screen === 'game' && !!ctl.state;
   const nativeEdgePan = 'edgePan' in ctl.renderer;
@@ -116,8 +124,16 @@ export function attachInput(canvas: HTMLCanvasElement, ctl: GameController): () 
   }, CAMERA_POLL_MS);
 
   const onPointerMove = (e: PointerEvent) => {
-    if (down && e.pointerId === down.id && !down.dragged && !isClickGesture(e.clientX - down.x, e.clientY - down.y, DRAG_THRESHOLD)) {
+    const touch = e.pointerType !== 'mouse';
+    if (down && e.pointerId === down.id && !down.dragged && !isClickGesture(e.clientX - down.x, e.clientY - down.y, touch ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD)) {
       down.dragged = true;
+      clearLongPress();
+    }
+    // A finger does not hover: its moves drag the map, and taps drive the previews (controller.tap).
+    if (touch) {
+      lastPointer = null;
+      if (edgeKeys.length) setEdge([]);
+      return;
     }
     pendingMove = { x: e.clientX, y: e.clientY, map: isMap(e.target) };
     if (!moveRaf) moveRaf = requestAnimationFrame(processMove);
@@ -131,23 +147,41 @@ export function attachInput(canvas: HTMLCanvasElement, ctl: GameController): () 
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if (!isMap(e.target)) { down = null; return; }
-    down = { id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, dragged: false };
+    const touch = e.pointerType !== 'mouse';
+    clearLongPress();
+    // A second finger makes it a pinch (the camera's): no tap comes out of this gesture.
+    if (!isMap(e.target) || (touch && !e.isPrimary)) { down = null; return; }
+    const d = { id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, dragged: false };
+    down = d;
+    if (touch) {
+      longPress = window.setTimeout(() => {
+        longPress = 0;
+        if (down !== d || d.dragged || rendererDragging() || !inGame()) return;
+        d.dragged = true;   // the release is not a tap any more
+        let h = null;
+        try { h = ctl.renderer.pickHex(d.x, d.y); } catch { h = null; }
+        ctl.click(h, 'right');
+        ctl.hover(null);
+      }, LONG_PRESS_MS);
+    }
   };
 
   const onPointerUp = (e: PointerEvent) => {
     const d = down;
+    const touch = e.pointerType !== 'mouse';
     down = null;
+    clearLongPress();
     if (!d || d.id !== e.pointerId || d.button !== e.button || d.dragged || rendererDragging()) return;
-    if (!isClickGesture(e.clientX - d.x, e.clientY - d.y, DRAG_THRESHOLD)) return;
+    if (!isClickGesture(e.clientX - d.x, e.clientY - d.y, touch ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD)) return;
     if (!isMap(e.target) || !inGame()) return;
     if (e.button !== 0 && e.button !== 2) return; // middle button = camera only
     let h = null;
     try { h = ctl.renderer.pickHex(e.clientX, e.clientY); } catch { h = null; }
-    ctl.click(h, e.button === 2 ? 'right' : 'left');
+    if (touch) ctl.tap(h);
+    else ctl.click(h, e.button === 2 ? 'right' : 'left');
   };
 
-  const onPointerCancel = () => { down = null; };
+  const onPointerCancel = () => { down = null; clearLongPress(); };
 
   const onContextMenu = (e: MouseEvent) => {
     if (isTypingTarget(e.target as HTMLElement | null)) return;
@@ -246,6 +280,7 @@ export function attachInput(canvas: HTMLCanvasElement, ctl: GameController): () 
     document.removeEventListener('click', onDocClick, true);
     document.removeEventListener('pointerover', onDocOver);
     if (moveRaf) cancelAnimationFrame(moveRaf);
+    clearLongPress();
     window.clearInterval(cameraPoll);
     releaseAll();
   };

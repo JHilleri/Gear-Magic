@@ -1,7 +1,11 @@
 // Global hover tooltip: any element spreads `{...tip(content)}`; one floating layer renders it,
 // positioned next to the anchor and clamped to the viewport.
+// Touch screens have no hover: a tap on a label, a stat or a disabled button shows its tooltip,
+// holding a finger on a working button shows it without pressing the button, and the next touch
+// anywhere puts it away.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isTouchInput } from '../game/touch';
 
 export type TipContent = ComponentChildren | (() => ComponentChildren);
 
@@ -40,6 +44,18 @@ function refreshFor(el: HTMLElement, content: TipContent | null, side: TipState[
   }
 }
 
+/** How long (ms) a finger rests on a button before its tooltip shows in place of the press. */
+const TIP_HOLD_MS = 450;
+let holdTimer = 0;
+/** The click that ends a hold must not press the button the tooltip was asked about. */
+let swallowClick = false;
+
+/** A button that would do something when tapped (its tooltip then waits for a hold). */
+function isLiveButton(el: HTMLElement): boolean {
+  const b = el.closest('button, [role="button"], a') as HTMLElement | null;
+  return !!b && !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true' && !b.classList.contains('is-disabled');
+}
+
 /** Event handlers that attach a tooltip to any element. */
 export function tip(content: TipContent | null | undefined | false, side: TipState['side'] = 'auto') {
   const c = content == null || content === false ? null : content;
@@ -48,8 +64,22 @@ export function tip(content: TipContent | null | undefined | false, side: TipSta
   if (c === null) return { ref };
   return {
     ref,
-    onMouseEnter: (e: MouseEvent) => showTip(c, e.currentTarget as HTMLElement, side),
-    onMouseLeave: hideTip,
+    onMouseEnter: (e: MouseEvent) => {
+      // The mouse events a tap is followed by: only where the tap did nothing else.
+      const el = e.currentTarget as HTMLElement;
+      if (isTouchInput() && isLiveButton(el)) return;
+      showTip(c, el, side);
+    },
+    onMouseLeave: () => { if (!isTouchInput()) hideTip(); },
+    onTouchStart: (e: TouchEvent) => {
+      const el = e.currentTarget as HTMLElement;
+      window.clearTimeout(holdTimer);
+      if (e.touches.length !== 1 || !isLiveButton(el)) return;
+      holdTimer = window.setTimeout(() => { swallowClick = true; showTip(c, el, side); }, TIP_HOLD_MS);
+    },
+    onTouchMove: () => window.clearTimeout(holdTimer),
+    onTouchEnd: () => window.clearTimeout(holdTimer),
+    onTouchCancel: () => window.clearTimeout(holdTimer),
   };
 }
 
@@ -61,7 +91,21 @@ export function TooltipLayer() {
     listeners.add(fn);
     const hide = () => hideTip();
     window.addEventListener('blur', hide);
-    return () => { listeners.delete(fn); window.removeEventListener('blur', hide); };
+    // Touch: any new touch puts the tooltip away (the tap or hold that follows may show another),
+    // and the click ending a hold is dropped.
+    const onDown = (e: PointerEvent) => { if (e.pointerType !== 'mouse') { swallowClick = false; hideTip(); } };
+    const onClick = (e: MouseEvent) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('click', onClick, true);
+    return () => {
+      listeners.delete(fn); window.removeEventListener('blur', hide);
+      window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('click', onClick, true);
+    };
   }, []);
 
   useLayoutEffect(() => {
